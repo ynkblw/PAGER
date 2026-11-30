@@ -8,6 +8,7 @@ import threading
 from collections.abc import Iterator
 
 from pager.copilot.base import Backend, BackendStatus, RunCancelled, RunHandle, RunRequest
+from pager.core.workspace import OUTPUT_DIR
 
 
 class DemoBackend(Backend):
@@ -17,7 +18,13 @@ class DemoBackend(Backend):
         return BackendStatus(True, "Demo-Modus – es wird kein Copilot aufgerufen")
 
     def start(self, request: RunRequest) -> RunHandle:
-        return _DemoRun(_report(request))
+        report = _report(request)
+        if request.result_files:  # wie ein Agent: Ergebnis als Datei im Ergebnisordner
+            folder = request.workspace / OUTPUT_DIR
+            folder.mkdir(exist_ok=True)
+            (folder / "demo-ergebnis.md").write_text(report, encoding="utf-8")
+            return _DemoRun("Ich habe das Ergebnis als Datei demo-ergebnis.md abgelegt.")
+        return _DemoRun(report)
 
 
 class _DemoRun(RunHandle):

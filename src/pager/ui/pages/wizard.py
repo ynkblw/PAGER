@@ -16,9 +16,10 @@ from pager.agent.profiles import (
 )
 from pager.agent.session import AgentSession
 from pager.config import Settings
+from pager.core import skills
 from pager.core.prompting import render_agent_prompt, render_prompt
 from pager.core.workflow import Step, Workflow, agent_display
-from pager.core.workspace import RunWorkspace
+from pager.core.workspace import OUTPUT_DIR, RunWorkspace
 from pager.ui.widgets.agent_console import AgentConsole
 from pager.ui.widgets.common import Banner, Card, button, clear_layout, hline, label
 from pager.ui.widgets.fields import QuestionField, create_field
@@ -42,6 +43,7 @@ class AgentContext:
                            created=dt.datetime.now().isoformat(timespec="seconds"), status="agent",
                            backend=settings.backend, agent=settings.backend_label, title=wf.name)
         self.ws.copy_inputs(wf, answers)
+        skills.install(skills.current(), self.ws.root)  # Fehler meldet spätestens der Auftrag selbst
         self.session: AgentSession | None = None
         self.consoles: dict[str, AgentConsole] = {}
 
@@ -372,6 +374,9 @@ class WizardPage(QWidget):
             grid.setColumnMinimumWidth(0, 240)
             body.addLayout(grid)
 
+        if not self.wf.show_prompt_preview:
+            body.addStretch()
+            return
         body.addWidget(hline())
         toggle = button("▸  Prompt-Vorschau anzeigen", "link")
         preview = QPlainTextEdit()
@@ -383,7 +388,8 @@ class WizardPage(QWidget):
         def flip():
             if preview.isHidden():
                 try:
-                    preview.setPlainText(render_prompt(self.wf, self.answers))
+                    folder = None if self.settings.backend == "chat" else f"<Arbeitsordner des Laufs>/{OUTPUT_DIR}"
+                    preview.setPlainText(render_prompt(self.wf, self.answers, output_dir=folder))
                 except Exception as exc:  # noqa: BLE001 – Vorlagenfehler anzeigen statt abstürzen
                     preview.setPlainText(f"Fehler in der Prompt-Vorlage:\n{exc}")
             preview.setVisible(preview.isHidden())

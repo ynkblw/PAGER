@@ -345,6 +345,7 @@ class AcpSession(AgentSession):
                 status=update.get("status") or "",
                 detail=_tool_detail(update),
                 update=kind == "tool_call_update",
+                paths=_tool_paths(update),
             ))
         elif kind == "plan":
             self._emit(Plan(list(update.get("entries") or [])))
@@ -463,6 +464,14 @@ def _content_text(content: Any) -> str:
     if isinstance(content, list):
         return "".join(_content_text(c) for c in content)
     return ""
+
+
+def _tool_paths(update: dict) -> list[str]:
+    """Dateipfade, die ein Werkzeugaufruf betrifft (``locations`` und ``diff``-Inhalte)."""
+    paths = [loc["path"] for loc in update.get("locations") or [] if isinstance(loc, dict) and loc.get("path")]
+    paths += [item["path"] for item in update.get("content") or []
+              if isinstance(item, dict) and item.get("type") == "diff" and item.get("path")]
+    return list(dict.fromkeys(paths))
 
 
 def _tool_detail(update: dict) -> str:

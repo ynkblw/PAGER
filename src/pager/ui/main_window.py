@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 from pager import __version__
 from pager.agent.events import PERMISSION_POLICIES
 from pager.config import Settings, builtin_workflow_dir, user_workflow_dir
-from pager.core import authoring
+from pager.core import authoring, skills
 from pager.core.workflow import Workflow, WorkflowLoadError, load_workflow, load_workflows
 from pager.core.prompting import prepare_prompt
 from pager.core.workspace import RunWorkspace
@@ -39,8 +39,13 @@ class Sidebar(QFrame):
         lay.setContentsMargins(16, 26, 16, 18)
         lay.setSpacing(4)
 
-        lay.addWidget(label("PAGER", "Logo"))
-        lay.addSpacing(26)
+        logo = QLabel()
+        logo.setObjectName("Logo")
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setPixmap(brand_logo(168, self.devicePixelRatioF()))
+        logo.setToolTip("PAGER")
+        lay.addWidget(logo)
+        lay.addSpacing(18)
 
         self.group = QButtonGroup(self)
         self.buttons: dict[str, QPushButton] = {}
@@ -53,17 +58,6 @@ class Sidebar(QFrame):
             self.buttons[key] = btn
             lay.addWidget(btn)
         lay.addStretch()
-
-        brand = QFrame()
-        brand.setObjectName("BrandBox")
-        bl = QVBoxLayout(brand)
-        bl.setContentsMargins(14, 12, 14, 12)
-        self.brand = QLabel()
-        self.brand.setAlignment(Qt.AlignCenter)
-        self.brand.setPixmap(brand_logo(self.width() - 32 - 28, self.devicePixelRatioF()))
-        bl.addWidget(self.brand)
-        lay.addWidget(brand)
-        lay.addSpacing(8)
 
         box = QFrame()
         box.setObjectName("StatusBox")
@@ -241,6 +235,7 @@ class MainWindow(QMainWindow):
         """Copilot-Chat-Modus: Prompt bauen, Lauf anlegen, Übergabe-Seite zeigen."""
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
+            # Copilot Chat liefert immer Text zurück – kein Ergebnisordner, Rückgabe „nur Dateien“ gilt nicht
             prompt, attachments = prepare_prompt(wf, answers)
             ws = RunWorkspace.create(self.settings.runs_path, wf)
             warnings = ws.prepare(wf, answers, prompt, attachments)
@@ -371,6 +366,8 @@ class MainWindow(QMainWindow):
 
     def _on_settings_saved(self):
         self.sidebar.set_status(self.settings)
+        skills.refresh(self.settings.skills_dir)  # beim Start und nach Änderungen neu einlesen
+        self.settings_page.show_skills()
         self.reload_workflows()
 
     def closeEvent(self, event):

@@ -29,6 +29,7 @@ class RunRequest:
     workflow_name: str
     answers: dict[str, Any] = field(default_factory=dict)
     display: list[tuple[str, str]] = field(default_factory=list)  # (Frage, Antwort) für Demo
+    result_files: bool = False  # Rückgabe „nur Dateien“ (Demo legt dann eine Beispieldatei an)
 
 
 @dataclass
@@ -41,6 +42,14 @@ class RunHandle(ABC):
     #: Wird bei Freigabe-Anfragen des Agenten aufgerufen (aus dem Hintergrund-Thread). Ohne
     #: Handler lehnt das ACP-Backend Werkzeuge ab.
     permission_handler = None
+    #: Wird bei jedem Arbeitsschritt des Agenten (``ToolCall``) aufgerufen, damit die Oberfläche
+    #: zeigt, dass er arbeitet – auch wenn noch kein Antworttext kommt.
+    activity_handler = None
+
+    @property
+    def written_paths(self) -> list[str]:
+        """Dateien, die der Agent laut seinen Werkzeugaufrufen geschrieben hat."""
+        return []
 
     @abstractmethod
     def stream(self) -> Iterator[str]:

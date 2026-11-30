@@ -63,7 +63,7 @@ COLORS = ["#3A6FF8", "#1F9D6B", "#8A5CF6", "#E8590C", "#D14343", "#0E9AA7", "#B7
 BACKGROUNDS = ["", "#EAF0FF", "#E3F5EC", "#EFE9FE", "#FDEDE2", "#FCE8E8", "#E1F4F5", "#FBF1DC", "#ECEFF4"]
 
 WORKFLOW_KEYS = ["id", "name", "description", "category", "order", "icon", "color", "background", "version", "owner",
-                 "output_name", "steps", "prompt"]
+                 "output_name", "result_mode", "show_prompt_preview", "steps", "prompt"]
 STEP_KEYS = ["id", "title", "description", "kind", "show_if", "agent", "questions"]
 AGENT_DEFAULTS: dict[str, Any] = {
     "prompt": "", "auto_start": True, "require_reply": True, "placeholder": "",
@@ -141,6 +141,8 @@ def new_draft() -> dict[str, Any]:
         "color": COLORS[0],
         "background": "",
         "output_name": "",
+        "result_mode": "text",
+        "show_prompt_preview": True,
         "steps": [],
         "prompt": "",
     }
@@ -266,6 +268,12 @@ def clean_draft(draft: dict) -> dict[str, Any]:
         elif key == "order":
             if draft.get("order", 100) != 100:
                 out["order"] = draft["order"]
+        elif key == "result_mode":
+            if draft.get("result_mode", "text") != "text":
+                out["result_mode"] = draft["result_mode"]
+        elif key == "show_prompt_preview":
+            if draft.get("show_prompt_preview", True) is False:
+                out["show_prompt_preview"] = False
         elif _filled(draft.get(key)):
             out[key] = draft[key]
     return out

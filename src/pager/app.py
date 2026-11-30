@@ -10,6 +10,7 @@ from pager import APP_NAME, __version__
 from pager.config import Settings
 from pager.ui import theme
 from pager.ui.main_window import MainWindow
+from pager.ui.widgets.common import WheelScrollsPage
 
 
 def main() -> int:
@@ -30,6 +31,8 @@ def main() -> int:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(theme.app_icon())
     theme.apply(app)
+    wheel_guard = WheelScrollsPage(app)
+    app.installEventFilter(wheel_guard)
 
     window = MainWindow(Settings.load())
     window.show()

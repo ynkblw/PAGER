@@ -62,6 +62,7 @@ class Settings:
     agent_model: str = ""  # leer = Standard des Agenten
     permission_policy: str = "ask"  # ask | read | deny | allow
     mcp_servers: list[dict] = field(default_factory=list)  # [{name, command, args}] – z. B. später TIA
+    skills_dir: str = ""  # Ordner mit Skills (Unterordner mit SKILL.md), leer = keine
 
     # Walkthroughs
     show_examples: bool = True  # mitgelieferte Beispiel-Walkthroughs anzeigen

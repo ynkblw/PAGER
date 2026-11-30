@@ -58,6 +58,7 @@ class ToolCall(AgentEvent):
     status: str = ""  # pending | in_progress | completed | failed
     detail: str = ""
     update: bool = False  # True = Aktualisierung eines bereits gemeldeten Aufrufs
+    paths: list[str] = field(default_factory=list)  # betroffene Dateien (ACP locations / diffs)
 
 
 @dataclass

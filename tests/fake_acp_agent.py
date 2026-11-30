@@ -4,6 +4,8 @@ Verhalten je nach Prompt-Text:
 * enthält ``PERMISSION`` → Werkzeugaufruf + ``session/request_permission``, Antwort „erlaubt“/„abgelehnt“
 * enthält ``QUESTION``   → Rückfrage per ``elicitation/create`` (Formular), Antwort „Antwort: <Auswahl>“
 * enthält ``SLOW``       → streamt langsam, bis ``session/cancel`` kommt (stopReason ``cancelled``)
+* enthält ``MEDIA:<pfad>`` → arbeitet ohne Text (Werkzeugaufrufe) und schreibt eine Datei an ``<pfad>``
+  (z. B. außerhalb des Arbeitsordners), am Ende nur „fertig“
 * sonst                  → „Echo: <text>“ in zwei Teilen + ein Gedanke
 Umgebung: ``FAKE_AUTH_REQUIRED=1`` → ``session/new`` meldet „Authentication required“.
 """
@@ -68,6 +70,20 @@ def handle_prompt(rid, params):
         result = pending.pop("901-result", {})
         answer = result.get("content", {}).get("question_0") if result.get("action") == "accept" else result.get("action")
         chunk(sid, f"Antwort: {answer}")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    if "MEDIA:" in text:  # wie Claude bei einem PDF: erst Werkzeuge, Datei außerhalb, kaum Text
+        target = text.split("MEDIA:", 1)[1].split()[0]
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "m1", "title": "Bibliothek installieren",
+                     "kind": "execute", "status": "in_progress", "rawInput": {"command": "pip install x"}})
+        time.sleep(0.3)
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "m1", "status": "completed"})
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "m2", "title": f"Write {target}",
+                     "kind": "edit", "status": "pending", "locations": [{"path": target}]})
+        with open(target, "wb") as fh:
+            fh.write(b"%PDF-1.4 fake")
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "m2", "status": "completed"})
+        chunk(sid, "fertig")
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     if "SLOW" in text:

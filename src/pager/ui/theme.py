@@ -38,12 +38,12 @@ C = {
 
 
 def app_icon() -> QIcon:
-    return QIcon(str(RESOURCES / "pager.svg"))
+    return QIcon(str(RESOURCES / "app-icon.png"))
 
 
 def brand_logo(width: int, ratio: float = 1.0) -> QPixmap:
-    """Firmenlogo für die Seitenleiste, scharf auch auf hochauflösenden Bildschirmen."""
-    pix = QPixmap(str(RESOURCES / "atlas-ai.png"))
+    """Logo oben in der Seitenleiste, scharf auch auf hochauflösenden Bildschirmen."""
+    pix = QPixmap(str(RESOURCES / "atlas-ai-pager.png"))
     if pix.isNull():
         return pix
     scaled = pix.scaledToWidth(int(width * ratio), Qt.SmoothTransformation)
@@ -87,7 +87,6 @@ QToolTip {{ background: {C['sidebar']}; color: white; border: none; padding: 6px
 /* ---------- Sidebar ---------- */
 #Sidebar {{ background: {C['sidebar']}; }}
 #Sidebar QLabel {{ color: {C['sidebar_text']}; background: transparent; }}
-#Logo {{ color: white; font-size: 22pt; font-weight: 700; letter-spacing: 3px; }}
 #LogoSub {{ color: {C['sidebar_text']}; font-size: 8.5pt; }}
 #NavButton {{
     text-align: left; padding: 10px 14px; border: none; border-radius: 8px;
@@ -97,8 +96,9 @@ QToolTip {{ background: {C['sidebar']}; color: white; border: none; padding: 6px
 #NavButton:checked {{ background: {C['sidebar_active']}; color: white; font-weight: 600; }}
 #NavButton:disabled {{ color: #56627C; }}
 #StatusBox {{ background: {C['sidebar_hover']}; border-radius: 10px; }}
-#BrandBox {{ background: white; border-radius: 10px; }}
-#BrandBox QLabel {{ background: transparent; }}
+#ResultFileRow {{ background: {C['surface_alt']}; border: 1px solid {C['border']}; border-radius: 10px; }}
+#ResultFileRow QLabel {{ background: transparent; }}
+#ActivityLog {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 10px; padding: 4px; color: {C['muted']}; }}
 #StatusTitle {{ color: white; font-weight: 600; }}
 #StatusText {{ font-size: 8.5pt; }}
 

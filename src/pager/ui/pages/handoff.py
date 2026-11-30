@@ -187,6 +187,7 @@ class HandoffPage(QWidget):
         self.preview.setPlainText(prompt)
         self.preview.hide()
         self.toggle.setText("▸  Prompt anzeigen")
+        self.toggle.setVisible(wf is None or wf.show_prompt_preview)
         self.answer.clear()
         self.chat_hint.setText(self.settings.resolved_chat_url)
         self._update_buttons()

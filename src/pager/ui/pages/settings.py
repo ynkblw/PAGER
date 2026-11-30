@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from pager.agent.profiles import split_command
 from pager.config import BACKENDS, Settings, builtin_workflow_dir, user_workflow_dir
+from pager.core import skills
 from pager.core.workflow import Workflow
 from pager.copilot import CopilotCliBackend
 from pager.ui.widgets.agent_setup import AgentSetupPanel
@@ -172,6 +173,36 @@ class SettingsPage(QWidget):
         conn.body.addWidget(self.conn_banner)
         root.addWidget(conn)
 
+        # ---- Skills -----------------------------------------------------------
+        sk = Card()
+        sk.body.addWidget(label("Skills", "H2"))
+        sk.body.addWidget(label(
+            "Skills erweitern den KI-Agenten um eigenes Wissen und Abläufe. Wähle einen Ordner – PAGER sucht "
+            "darin und in allen Unterordnern nach Skills (Ordner mit einer SKILL.md) und stellt sie dem Agenten "
+            "bei jedem Lauf zur Verfügung. Gilt für „KI-Agent über ACP“ (Claude Code, GitHub Copilot CLI).",
+            "Muted", wrap=True))
+        form = self._form(sk)
+        self.skills_dir = QLineEdit()
+        self.skills_dir.setPlaceholderText("leer = keine Skills")
+        form.addRow("Skill-Ordner", self._with_browse(self.skills_dir))
+        self.skill_list = QListWidget()
+        self.skill_list.setObjectName("WorkflowList")
+        self.skill_list.setMinimumHeight(120)
+        sk.body.addWidget(self.skill_list)
+        self.skill_info = label("", "Faint", wrap=True)
+        sk.body.addWidget(self.skill_info)
+        row = QHBoxLayout()
+        rescan = button("↻  Neu einlesen")
+        rescan.setToolTip("Ordner erneut durchsuchen (geschieht auch beim Start von PAGER)")
+        rescan.clicked.connect(self._rescan_skills)
+        open_sk = button("📂  Ordner öffnen", "ghost")
+        open_sk.clicked.connect(self._open_skills_folder)
+        row.addWidget(rescan)
+        row.addStretch()
+        row.addWidget(open_sk)
+        sk.body.addLayout(row)
+        root.addWidget(sk)
+
         # ---- Ablage -----------------------------------------------------------
         store = Card()
         store.body.addWidget(label("Ablage", "H2"))
@@ -238,6 +269,41 @@ class SettingsPage(QWidget):
         folder.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
+    # ---- Skills ----------------------------------------------------------
+    def show_skills(self):
+        """Zeigt die zuletzt eingelesenen Skills (siehe ``pager.core.skills``)."""
+        self.skill_list.clear()
+        found = skills.current()
+        for skill in found:
+            text = f"🧠   {skill.name}"
+            if skill.description:
+                desc = skill.description if len(skill.description) <= 110 else skill.description[:109] + "…"
+                text += f"      ·  {desc}"
+            item = QListWidgetItem(text)
+            item.setToolTip(f"{skill.description}\n\n{skill.path}".strip())
+            self.skill_list.addItem(item)
+        self.skill_list.setVisible(bool(found))
+        notes = skills.notes()
+        if found:
+            info = f"{len(found)} Skill{'s' if len(found) != 1 else ''} gefunden."
+        elif self.skills_dir.text().strip():
+            info = "In diesem Ordner wurden keine Skills (SKILL.md) gefunden."
+        else:
+            info = "Kein Skill-Ordner gewählt."
+        self.skill_info.setText("\n".join([info, *notes]))
+
+    def _rescan_skills(self):
+        folder = self.skills_dir.text().strip()
+        skills.refresh(folder)
+        self.show_skills()
+        if folder != self.settings.skills_dir:
+            self.save_banner.show_message("info", "Skill-Ordner geändert – zum Übernehmen „Speichern“ klicken.")
+
+    def _open_skills_folder(self):
+        path = self.skills_dir.text().strip()
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
     # ---- Helfer --------------------------------------------------------
     @staticmethod
     def _form(card: Card) -> QFormLayout:
@@ -302,6 +368,7 @@ class SettingsPage(QWidget):
         self.timeout.setValue(s.timeout_minutes)
         self.runs_dir.setText(s.runs_dir)
         self.show_examples.setChecked(s.show_examples)
+        self.skills_dir.setText(s.skills_dir)
         self.agent_panel.load()
         self.timeout.setValue(s.timeout_minutes)
         self.conn_banner.show_message("info", "")
@@ -330,6 +397,7 @@ class SettingsPage(QWidget):
             s.timeout_minutes = self.timeout.value()
         s.runs_dir = self.runs_dir.text().strip()
         s.show_examples = self.show_examples.isChecked()
+        s.skills_dir = self.skills_dir.text().strip()
         return True
 
     def _apply_connection(self, s: Settings) -> None:

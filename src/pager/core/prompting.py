@@ -49,6 +49,38 @@ Kennzeichne Annahmen und offene Punkte deutlich.
 """
 
 
+FILES_ONLY_INSTRUCTIONS = """\
+
+## Rückgabe: nur Dateien (verbindlich)
+Das Ergebnis dieses Auftrags sind ausschließlich Dateien. Der Nutzer sieht deine Antworten im Chat
+nicht – er bekommt nur die Dateien aus dem Ergebnisordner angezeigt.
+
+Ergebnisordner: `{folder}`
+
+1. Speichere jede fertige Ergebnisdatei (z. B. PDF, Bild, Word, Excel) direkt im Ergebnisordner.
+   Ist das Ergebnis reiner Text, speichere ihn als Markdown-Datei (.md) im Ergebnisordner.
+2. Hilfsdateien (Skripte, Zwischenstände, virtuelle Umgebungen) gehören nicht in den Ergebnisordner.
+3. Arbeite selbstständig bis zum Ende, ohne nachzufragen, ob du speichern sollst. Wähle den
+   einfachsten Weg, der zuverlässig funktioniert.
+4. Prüfe zum Schluss, dass alle Dateien im Ergebnisordner liegen und vollständig sind.
+5. Antworte im Chat zum Schluss nur mit den Namen der erstellten Dateien.
+"""
+
+FILES_INSTRUCTIONS = """\
+
+## Dateien
+Falls du Dateien als Ergebnis erstellst (z. B. PDF, Bilder, Tabellen), speichere die fertigen Dateien
+im Ordner `{folder}`. PAGER bietet sie dem Nutzer dort zum Speichern an. Hilfsdateien wie Skripte
+gehören nicht in diesen Ordner. Fasse dein Ergebnis zusätzlich im Chat zusammen.
+"""
+
+
+def output_instructions(workflow: Workflow, folder: Path | str) -> str:
+    """Fester Prompt-Teil: wohin der Agent Ergebnis-Dateien legt (bei „nur Dateien“ verbindlich)."""
+    template = FILES_ONLY_INSTRUCTIONS if workflow.result_mode == "files" else FILES_INSTRUCTIONS
+    return template.format(folder=folder).rstrip()
+
+
 @dataclass
 class Attachment:
     number: int
@@ -167,17 +199,24 @@ def render_attachments(attachments: list[Attachment]) -> str:
     return "\n".join(parts) + "\n"
 
 
-def prepare_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool = True
-                   ) -> tuple[str, list[Attachment]]:
-    """Vollständiger Prompt (Vorlage + Anhänge) und die Liste der Anhänge."""
+def prepare_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool = True,
+                   output_dir: Path | str | None = None) -> tuple[str, list[Attachment]]:
+    """Vollständiger Prompt (Vorlage + Anhänge) und die Liste der Anhänge.
+
+    ``output_dir``: Ergebnisordner im Arbeitsordner des Laufs. Ist er angegeben (Agent-Läufe), endet
+    der Prompt mit festen Anweisungen, wo Ergebnis-Dateien hingehören. Copilot Chat: ``None``.
+    """
     attachments = collect_attachments(workflow, answers, read=read_files)
     template = workflow.prompt.strip() or DEFAULT_PROMPT
     body = _env.from_string(template).render(**build_context(workflow, answers, attachments)).strip()
+    if output_dir is not None:
+        body += "\n" + output_instructions(workflow, output_dir)
     return body + "\n" + render_attachments(attachments), attachments
 
 
-def render_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool = True) -> str:
-    return prepare_prompt(workflow, answers, read_files)[0]
+def render_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool = True,
+                  output_dir: Path | str | None = None) -> str:
+    return prepare_prompt(workflow, answers, read_files, output_dir)[0]
 
 
 def render_agent_prompt(workflow: Workflow, step: Step, answers: dict[str, Any]) -> str:

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QTextCursor
 from PySide6.QtWidgets import (
-    QGridLayout, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QMenu, QMessageBox, QPlainTextEdit,
+    QAbstractItemView, QGridLayout, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QMenu, QMessageBox, QPlainTextEdit,
     QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
     QWidget,
 )
@@ -26,6 +26,10 @@ from pager.ui.widgets.editor_widgets import (
 from pager.ui.widgets.fields import create_field
 
 LABEL_WIDTH = 140
+RESULT_MODES = {
+    "text": "💬  Antwort als Text anzeigen",
+    "files": "📁  Nur Dateien des Agenten zum Speichern",
+}
 
 
 def _form() -> QFormLayout:
@@ -139,6 +143,18 @@ class GeneralForm(_FormPage):
         self.category.setMinimumWidth(280)
         _row(self.form, "Kategorie", self.category, "Gruppiert die Kacheln auf der Startseite.")
 
+        self.result_mode = QComboBox()
+        for key, text in RESULT_MODES.items():
+            self.result_mode.addItem(text, key)
+        self.result_mode.setMinimumWidth(280)
+        _row(self.form, "Rückgabe", self.result_mode,
+             "„Nur Dateien“: Die Antwort des Agenten im Chat wird nicht angezeigt. PAGER listet stattdessen die "
+             "Dateien, die der Agent im Arbeitsordner anlegt, zum Öffnen und Speichern. Gilt für „KI-Agent über "
+             "ACP“ und den Demo-Modus – bei Copilot Chat wird immer die eingefügte Antwort gezeigt.")
+        self.show_preview = QCheckBox("„Prompt-Vorschau anzeigen“ vor dem Start anbieten")
+        _row(self.form, "Ausführung", self.show_preview,
+             "Abschalten, wenn Nutzer den fertigen Prompt auf der Überprüfungsseite nicht sehen sollen.")
+
         self.location = QComboBox()
         self.location_row = _row(self.form, "Speicherort", self.location)
         self.path_label = label("", "Faint", wrap=True)
@@ -167,6 +183,9 @@ class GeneralForm(_FormPage):
         self.wf_id.textChanged.connect(lambda v: self._set("id", v.strip()))
         self.output.textChanged.connect(lambda v: self._set("output_name", v.strip()))
         self.order.valueChanged.connect(lambda v: self._set("order", v))
+        self.result_mode.currentIndexChanged.connect(
+            lambda: self._set("result_mode", self.result_mode.currentData()))
+        self.show_preview.toggled.connect(lambda v: self._set("show_prompt_preview", v))
         self.location.currentIndexChanged.connect(
             lambda: not self._loading and self.location_changed.emit(self.location.currentData()))
 
@@ -185,6 +204,8 @@ class GeneralForm(_FormPage):
         self.wf_id.setText(draft["id"])
         self.output.setText(draft.get("output_name") or "")
         self.order.setValue(int(draft.get("order") or 100))
+        self.result_mode.setCurrentIndex(max(0, self.result_mode.findData(draft.get("result_mode") or "text")))
+        self.show_preview.setChecked(draft.get("show_prompt_preview", True) is not False)
 
         self.location.clear()
         for text, path in locations:
@@ -738,6 +759,60 @@ class PromptForm(_FormPage):
 
 
 # ---------------------------------------------------------------------------
+# Gliederung mit Drag & Drop
+
+
+class OutlineTree(QTreeWidget):
+    """Gliederung des Walkthroughs. Schritte und Fragen lassen sich per Drag & Drop verschieben.
+
+    Der Baum verschiebt selbst nichts: Er fragt ``plan_drop`` (Editor), ob und wohin das Element
+    darf, und meldet den Wunsch über ``move_requested``. Der Editor ändert den Entwurf und baut den
+    Baum neu auf – so bleiben Entwurf und Anzeige immer gleich.
+    """
+
+    move_requested = Signal(str, str, str)  # Quelle, Ziel, Position: above | below | on
+
+    POSITIONS = {
+        QAbstractItemView.AboveItem: "above",
+        QAbstractItemView.BelowItem: "below",
+        QAbstractItemView.OnItem: "on",
+    }
+
+    def __init__(self):
+        super().__init__()
+        self.plan_drop = lambda src, target, pos: None
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QAbstractItemView.InternalMove)
+        self.setDefaultDropAction(Qt.MoveAction)
+
+    def _drop_target(self, event) -> tuple[str, str, str] | None:
+        items = self.selectedItems()
+        target = self.itemAt(event.position().toPoint())
+        pos = self.POSITIONS.get(self.dropIndicatorPosition())
+        if not items or target is None or pos is None or target is items[0]:
+            return None
+        src, dst = items[0].data(0, Qt.UserRole), target.data(0, Qt.UserRole)
+        return (src, dst, pos) if self.plan_drop(src, dst, pos) is not None else None
+
+    def dragMoveEvent(self, event):
+        super().dragMoveEvent(event)  # aktualisiert die Einfügemarke
+        if self._drop_target(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        drop = self._drop_target(event)
+        event.setDropAction(Qt.IgnoreAction)  # Qt soll keine Elemente selbst verschieben
+        event.accept()
+        if drop:
+            # Baum erst nach dem Drop-Ereignis neu aufbauen
+            QTimer.singleShot(0, lambda: self.move_requested.emit(*drop))
+
+
+# ---------------------------------------------------------------------------
 # Editor-Seite
 
 
@@ -798,8 +873,11 @@ class WorkflowEditorPage(QWidget):
         outline.setFixedWidth(300)
         shadow(outline, blur=16, y=2, alpha=10)
         outline.body.addWidget(label("Aufbau", "H3"))
-        self.tree = QTreeWidget()
+        self.tree = OutlineTree()
         self.tree.setObjectName("Outline")
+        self.tree.setToolTip("Schritte und Fragen lassen sich mit der Maus verschieben")
+        self.tree.plan_drop = self._plan_drop
+        self.tree.move_requested.connect(self._drop)
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(18)
         self.tree.setExpandsOnDoubleClick(False)
@@ -912,8 +990,10 @@ class WorkflowEditorPage(QWidget):
         self.tree.clear()
         bold = QFont(self.font())
         bold.setWeight(QFont.DemiBold)
+        fixed = Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsDropEnabled  # nicht ziehbar
         general = QTreeWidgetItem([f"⚙️   Allgemein"])
         general.setData(0, Qt.UserRole, "general")
+        general.setFlags(fixed)
         self.tree.addTopLevelItem(general)
         for si, s in enumerate(self.draft["steps"]):
             item = QTreeWidgetItem([self._step_text(si, s)])
@@ -926,6 +1006,7 @@ class WorkflowEditorPage(QWidget):
             self.tree.addTopLevelItem(item)
         prompt = QTreeWidgetItem(["🧩   Prompt-Vorlage"])
         prompt.setData(0, Qt.UserRole, "prompt")
+        prompt.setFlags(fixed)
         self.tree.addTopLevelItem(prompt)
         self.tree.expandAll()
         self.tree.blockSignals(False)
@@ -1046,6 +1127,67 @@ class WorkflowEditorPage(QWidget):
             elif t >= len(qs) and si < len(steps) - 1 and not A.is_agent_step(steps[si + 1]):  # nächster Schritt
                 steps[si + 1]["questions"].insert(0, qs.pop(qi))
                 self._structure_changed(f"q:{si + 1}:0")
+
+    def _plan_drop(self, src: str, target: str, pos: str) -> tuple | None:
+        """Ziel einer Drag-&-Drop-Verschiebung oder ``None``, wenn dort nicht erlaubt.
+
+        Schritt → ``("step", neuer_index)``; Frage → ``("q", schritt, neuer_index)`` (Indizes nach dem
+        Herausnehmen der Quelle).
+        """
+        steps = self.draft["steps"]
+        kind, si, qi = self._parse(src)
+        tkind, ti, tq = self._parse(target)
+        if kind == "step":
+            if tkind == "general":
+                dest = 0
+            elif tkind == "prompt":
+                dest = len(steps)
+            elif tkind == "q":  # auf eine Frage gezogen: vor bzw. hinter deren Schritt
+                dest = ti + 1 if si < ti else ti
+            elif pos == "above":
+                dest = ti
+            elif pos == "below":
+                dest = ti + 1
+            else:  # auf den Schritt: dessen Platz einnehmen
+                dest = ti + 1 if si < ti else ti
+            if dest > si:
+                dest -= 1
+            return None if dest == si else ("step", dest)
+        if kind != "q":
+            return None
+        if tkind == "step":
+            if pos == "above":  # oberhalb eines Schritts = ans Ende des vorherigen Schritts
+                ti -= 1
+                if ti < 0:
+                    return None
+                index = len(steps[ti]["questions"])
+            elif pos == "below" and steps[ti]["questions"]:
+                index = 0  # direkt unter der Schritt-Überschrift
+            else:
+                index = len(steps[ti]["questions"])
+        elif tkind == "q":
+            index = tq if pos == "above" else tq + 1
+        else:
+            return None
+        if A.is_agent_step(steps[ti]):
+            return None
+        if ti == si and index > qi:
+            index -= 1
+        return None if (ti, index) == (si, qi) else ("q", ti, index)
+
+    def _drop(self, src: str, target: str, pos: str):
+        plan = self._plan_drop(src, target, pos)
+        if plan is None:
+            return
+        kind, si, qi = self._parse(src)
+        steps = self.draft["steps"]
+        if plan[0] == "step":
+            steps.insert(plan[1], steps.pop(si))
+            self._structure_changed(f"step:{plan[1]}")
+        else:
+            _, ti, index = plan
+            steps[ti]["questions"].insert(index, steps[si]["questions"].pop(qi))
+            self._structure_changed(f"q:{ti}:{index}")
 
     def _duplicate(self):
         kind, si, qi = self._parse(self._current_key)

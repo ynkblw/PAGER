@@ -31,39 +31,68 @@ from pager import APP_NAME, __version__  # noqa: E402
 BUNDLE_ID = "io.github.ynkblw.pager"
 
 
-def render_png(size: int, out: Path) -> None:
-    from PySide6.QtCore import Qt
+APP_ICON = RESOURCES / "app-icon.png"  # 1024 × 1024, abgerundete Ecken transparent
+# macOS-Icons sitzen mit Rand im Raster (824 von 1024 px), sonst wirkt das Icon im Dock zu groß.
+MAC_ICON_SCALE = 824 / 1024
+
+
+def render_png(size: int, scale: float = 1.0) -> bytes:
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, Qt
     from PySide6.QtGui import QGuiApplication, QImage, QPainter
-    from PySide6.QtSvg import QSvgRenderer
 
     _app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
-    renderer = QSvgRenderer(str(RESOURCES / "pager.svg"))
+    source = QImage(str(APP_ICON))
+    if source.isNull():
+        raise SystemExit(f"App-Icon fehlt: {APP_ICON}")
+    inner = round(size * scale)
+    scaled = source.scaled(inner, inner, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
     image = QImage(size, size, QImage.Format_ARGB32)
     image.fill(Qt.transparent)
     painter = QPainter(image)
-    renderer.render(painter)
+    offset = (size - inner) // 2
+    painter.drawImage(QRect(offset, offset, inner, inner), scaled)
     painter.end()
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(data)
+
+
+def write_ico(out: Path, sizes=(16, 24, 32, 48, 64, 128, 256)) -> None:
+    """Windows-.ico mit mehreren Größen (PNG-komprimierte Einträge), damit Explorer und Taskleiste scharf bleiben."""
+    import struct
+
+    images = [render_png(s) for s in sizes]
+    header = struct.pack("<HHH", 0, 1, len(sizes))
+    offset = len(header) + 16 * len(sizes)
+    entries = b""
+    for size, data in zip(sizes, images):
+        dim = 0 if size >= 256 else size  # 0 steht für 256
+        entries += struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
     out.parent.mkdir(parents=True, exist_ok=True)
-    if not image.save(str(out)):
-        raise SystemExit(f"Icon konnte nicht geschrieben werden: {out}")
+    out.write_bytes(header + entries + b"".join(images))
 
 
 def make_icon() -> Path:
     if sys.platform == "win32":
         ico = BUILD / "pager.ico"
-        render_png(256, ico)  # Qt schreibt .ico anhand der Endung
+        write_ico(ico)
         return ico
     if sys.platform == "darwin":
         iconset = BUILD / "pager.iconset"
         shutil.rmtree(iconset, ignore_errors=True)
+        iconset.mkdir(parents=True)
         for size in (16, 32, 128, 256, 512):
-            render_png(size, iconset / f"icon_{size}x{size}.png")
-            render_png(size * 2, iconset / f"icon_{size}x{size}@2x.png")
+            (iconset / f"icon_{size}x{size}.png").write_bytes(render_png(size, MAC_ICON_SCALE))
+            (iconset / f"icon_{size}x{size}@2x.png").write_bytes(render_png(size * 2, MAC_ICON_SCALE))
         icns = BUILD / "pager.icns"
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(icns)], check=True)
         return icns
     png = BUILD / "pager.png"
-    render_png(256, png)
+    png.parent.mkdir(parents=True, exist_ok=True)
+    png.write_bytes(render_png(256))
     return png
 
 

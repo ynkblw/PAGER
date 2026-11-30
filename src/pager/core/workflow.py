@@ -151,6 +151,7 @@ class Question(BaseModel):
 
 
 StepKind = Literal["questions", "agent"]
+ResultMode = Literal["text", "files"]
 
 
 class AgentStepConfig(BaseModel):
@@ -221,6 +222,11 @@ class Workflow(BaseModel):
     steps: list[Step]
     prompt: str = ""
     output_name: str = "ergebnis.md"
+    # Rückgabe: "text" = Antwort des Agenten anzeigen; "files" = nur die Dateien anbieten, die der
+    # Agent im Arbeitsordner anlegt (Chat-Ausgabe bleibt verborgen). Nur mit KI-Agent / Demo.
+    result_mode: ResultMode = "text"
+    show_prompt_preview: bool = True  # „Prompt-Vorschau anzeigen“ auf der Überprüfungsseite
+
 
     source: Path | None = Field(default=None, exclude=True)
 

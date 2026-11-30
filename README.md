@@ -193,11 +193,27 @@ oder per Rechtsklick auf die Kachel und „Bearbeiten“.
 
 | Bereich | Inhalt |
 |---|---|
-| ⚙️ **Allgemein** | Name, Beschreibung, Symbol, Farbe, Hintergrund der Kachel, Kategorie, Speicherort |
+| ⚙️ **Allgemein** | Name, Beschreibung, Symbol, Farbe, Hintergrund der Kachel, Kategorie, Rückgabe, Prompt-Vorschau, Speicherort |
 | 📁 **Schritte** | Eine Seite im Assistenten mit Titel, Beschreibung und optionaler Bedingung |
 | 💬 **Agent-Fenster** | Ein Schritt, der nur aus dem direkten Dialog mit dem KI-Agenten besteht, siehe [Agent-Fenster](#agent-fenster) |
 | ✏️ **Fragen** | Art der Eingabe, Fragetext, Pflichtfeld, Hilfetext, Optionen, Wertebereich, Einheit, Standardwert, Bedingung |
 | 🧩 **Prompt-Vorlage** | Text mit Bausteinen, aus dem der Prompt entsteht |
+
+Schritte und Fragen lassen sich in der Gliederung **per Drag & Drop** verschieben (oder mit ↑/↓).
+Fragen können dabei auch in einen anderen Schritt wandern, nicht aber in ein Agent-Fenster.
+
+- **Rückgabe:** „Antwort als Text anzeigen“ (Standard) oder **„Nur Dateien des Agenten“**. Bei
+  Agent-Läufen endet der Prompt immer mit einer festen Anweisung samt absolutem Pfad zum
+  Ergebnisordner `ergebnisse/` im Arbeitsordner. Bei „Nur Dateien“ ist sie verbindlich: Ergebnisse
+  ausschließlich als Dateien dort ablegen (reiner Text als `.md`), Hilfsdateien woanders, ohne
+  Rückfragen bis zum Ende arbeiten. Die Chat-Antwort bleibt verborgen (sie liegt als
+  `AGENT_ANTWORT.md` im Arbeitsordner). PAGER zeigt die Dateien zum Öffnen, einzeln Speichern oder
+  „Alle speichern …“, im Text-Modus unter der Antwort. Schreibt der Agent eine Datei außerhalb des
+  Arbeitsordners (z. B. unter `/tmp`), übernimmt PAGER sie in den Ergebnisordner. Während des Laufs
+  zeigt eine Liste die Arbeitsschritte des Agenten (Werkzeugaufrufe), damit sichtbar ist, dass er
+  arbeitet, auch wenn noch kein Text kommt. Bei Copilot Chat wird immer die eingefügte Antwort gezeigt.
+- **Prompt-Vorschau:** Lässt sich pro Walkthrough abschalten. Dann bietet die Überprüfungsseite
+  (und die Übergabe an Copilot Chat) keinen Knopf „Prompt-Vorschau anzeigen“ an.
 
 ### Eingabetypen
 
@@ -326,6 +342,14 @@ Agent arbeitet mit seinen eigenen Werkzeugen im Arbeitsordner des Laufs, und jed
 über PAGER. Angeboten werden dagegen **Rückfragen als Formular** (ACP `elicitation/create`).
 Darüber stellt Claude Code seine Auswahlfragen (`AskUserQuestion`), die Copilot CLI ihre
 `ask_user`-Fragen. Ohne diese Fähigkeit schaltet der Claude-Adapter das Rückfrage-Werkzeug ab.
+
+### Skills
+
+Unter **Einstellungen → Skills** wählt man einen Ordner. PAGER durchsucht ihn beim Start (und mit
+„Neu einlesen“) samt Unterordnern nach Skills, also Ordnern mit einer `SKILL.md`, und listet sie mit
+Name und Beschreibung auf. Vor jedem Agent-Lauf kopiert PAGER die Skills in den Arbeitsordner nach
+`.claude/skills/<skill>/`. Dort erkennen Claude Code und die GitHub Copilot CLI sie als
+Projekt-Skills. Gibt es zwei Skills mit gleichem Ordnernamen, gilt der zuerst gefundene.
 
 ## Agent-Fenster
 
@@ -560,7 +584,7 @@ uv run python scripts/build.py --onefile --package   # Windows: dist\PAGER\PAGER
 ```
 
 Unter Windows erledigt `scripts\build_windows.ps1` das samt Tests. Das Skript erzeugt das Icon
-aus `resources/pager.svg`, baut mit PyInstaller und packt die Ergebnisse nach `release/`. Auf
+aus `resources/app-icon.png` (Windows: .ico in mehreren Größen, macOS: .icns), baut mit PyInstaller und packt die Ergebnisse nach `release/`. Auf
 macOS wird das Bundle ad hoc signiert; eine Notarisierung durch Apple erfolgt nicht.
 
 ## Roadmap

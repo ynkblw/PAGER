@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QAbstractScrollArea, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy,
+    QVBoxLayout, QWidget,
 )
 
 
@@ -87,3 +88,24 @@ class Banner(QFrame):
         self.icon.setText(self.ICONS.get(kind, ""))
         self.text.setText(text)
         self.setVisible(bool(text))
+
+
+class WheelScrollsPage(QObject):
+    """Mausrad über einer Auswahlliste (QComboBox) blättert die Seite statt den Wert zu ändern.
+
+    Wird einmal für die ganze Anwendung installiert (``app.installEventFilter``). Die geöffnete
+    Liste einer Auswahl lässt sich weiterhin mit dem Mausrad durchblättern.
+    """
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Wheel and isinstance(obj, QComboBox):
+            area = obj.parentWidget()
+            while area is not None and not isinstance(area, QAbstractScrollArea):
+                area = area.parentWidget()
+            if area is not None:
+                bar = area.verticalScrollBar()
+                if event.angleDelta().x() and not event.angleDelta().y():
+                    bar = area.horizontalScrollBar()
+                QCoreApplication.sendEvent(bar, event)
+            return True  # die Auswahl selbst bekommt das Mausrad nie
+        return False

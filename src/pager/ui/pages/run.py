@@ -15,21 +15,25 @@ from PySide6.QtWidgets import (
 )
 
 from pager.config import Settings
+from pager.core import skills
 from pager.copilot import BackendError, RunCancelled, RunRequest, create_backend
 from pager.core.prompting import prepare_prompt
 from pager.core.workflow import Workflow
-from pager.core.workspace import PROMPT_FILE, RunWorkspace
+from pager.core.workspace import ANSWER_FILE, PROMPT_FILE, RunWorkspace
 from pager.ui.markdown_view import CSS as MARKDOWN_CSS
 from pager.ui.markdown_view import to_html
 from pager.ui.theme import shadow
 from pager.agent.events import QuestionRequest
 from pager.ui.widgets.agent_console import PermissionPanel, QuestionPanel
+from pager.ui.widgets.activity import ActivityLog
 from pager.ui.widgets.common import Banner, Card, button, label
+from pager.ui.widgets.result_files import ResultFilesPanel
 
 
 class RunWorker(QObject):
     status = Signal(str)
     permission = Signal(object)  # PermissionRequest
+    activity = Signal(object)  # ToolCall – Arbeitsschritt des Agenten
     chunk = Signal(str)
     warning = Signal(str)
     done = Signal()
@@ -48,8 +52,11 @@ class RunWorker(QObject):
     def run(self):
         try:
             self.status.emit("Unterlagen werden aufbereitet …")
-            prompt, attachments = prepare_prompt(self.wf, self.answers)
+            self.ws.output_dir.mkdir(parents=True, exist_ok=True)
+            prompt, attachments = prepare_prompt(self.wf, self.answers, output_dir=self.ws.output_dir)
             for w in self.ws.prepare(self.wf, self.answers, prompt, attachments):
+                self.warning.emit(w)
+            for w in skills.install(skills.current(), self.ws.root):
                 self.warning.emit(w)
             if self._cancel_requested:
                 raise RunCancelled()
@@ -63,15 +70,19 @@ class RunWorker(QObject):
                 answers=self.answers,
                 display=[(q.label, q.display(self.answers.get(q.id)))
                          for q in self.wf.questions if q.id in self.answers],
+                result_files=self.wf.result_mode == "files",
             )
             self.handle = backend.start(request)
             self.handle.permission_handler = self.permission.emit
+            self.handle.activity_handler = self.activity.emit
             if self._cancel_requested:
                 raise RunCancelled()
             who = self.settings.backend_label if self.settings.backend == "acp" else "Copilot"
             self.status.emit(f"{who} arbeitet …")
             for piece in self.handle.stream():
                 self.chunk.emit(piece)
+            # Dateien, die der Agent außerhalb des Arbeitsordners geschrieben hat, übernehmen
+            self.ws.import_files(self.handle.written_paths)
             self.done.emit()
         except RunCancelled:
             self.cancelled.emit()
@@ -104,6 +115,7 @@ class RunPage(QWidget):
         self.started_at = 0.0
         self.warnings: list[str] = []
         self.agent_ctx = None  # vom Assistenten übernommener Arbeitsordner + Sitzung
+        self.files_mode = False  # Rückgabe „nur Dateien“: Chat-Ausgabe verborgen, Dateien zum Speichern
 
         root = QVBoxLayout(self)
         root.setContentsMargins(32, 22, 32, 22)
@@ -138,15 +150,26 @@ class RunPage(QWidget):
         root.addWidget(self.permission)
         self.question = QuestionPanel()
         root.addWidget(self.question)
+        self.activity = ActivityLog()
+        root.addWidget(self.activity)
 
-        card = Card(margins=6)
-        shadow(card, blur=20, y=2, alpha=12)
+        self.text_card = Card(margins=6)
+        shadow(self.text_card, blur=20, y=2, alpha=12)
         self.view = QTextBrowser()
         self.view.setOpenExternalLinks(True)
         self.view.document().setDefaultStyleSheet(MARKDOWN_CSS)
         self.view.document().setDocumentMargin(18)
-        card.body.addWidget(self.view)
-        root.addWidget(card, 1)
+        self.text_card.body.addWidget(self.view)
+        root.addWidget(self.text_card, 1)
+
+        self.files_card = Card(margins=0)
+        shadow(self.files_card, blur=20, y=2, alpha=12)
+        self.files = ResultFilesPanel()
+        self.files_card.body.addWidget(self.files)
+        root.addWidget(self.files_card, 1)
+        self.files_card.hide()
+        root.setStretch(root.indexOf(self.text_card), 3)
+        root.setStretch(root.indexOf(self.files_card), 2)
 
         actions = QHBoxLayout()
         self.folder_btn = button("📂  Arbeitsordner")
@@ -171,6 +194,8 @@ class RunPage(QWidget):
         self.render_timer.timeout.connect(self._render)
         self.clock = QTimer(self, interval=1000)
         self.clock.timeout.connect(self._tick)
+        self.files_timer = QTimer(self, interval=1500)  # neue Dateien des Agenten live anzeigen
+        self.files_timer.timeout.connect(lambda: self._refresh_files(running=True))
 
     # ------------------------------------------------------------------
     @property
@@ -185,13 +210,15 @@ class RunPage(QWidget):
         self.icon.setText(wf.icon)
         self.title.setText(wf.name)
         self.banner.show_message("info", "")
-        self._render()
+        self.activity.start_run()
         self.ws = agent_ctx.ws if agent_ctx else RunWorkspace.create(self.settings.runs_path, wf)
+        self._set_files_mode(wf.result_mode == "files")
+        self._render()
         session = agent_ctx.session if agent_ctx and self.settings.backend == "acp" else None
         self.ws.write_meta(
             workflow_id=wf.id, workflow_name=wf.name, icon=wf.icon,
             created=dt.datetime.now().isoformat(timespec="seconds"),
-            status="running", backend=self.settings.backend,
+            status="running", backend=self.settings.backend, result_mode=wf.result_mode,
             answers=answers,
             title=self._run_title(wf, answers),
         )
@@ -202,6 +229,7 @@ class RunPage(QWidget):
         self.thread.started.connect(self.worker.run)
         self.worker.status.connect(self.status.setText)
         self.worker.permission.connect(self._on_interaction)
+        self.worker.activity.connect(self.activity.add)
         self.worker.chunk.connect(self._on_chunk)
         self.worker.warning.connect(self._on_warning)
         self.worker.done.connect(self._on_done)
@@ -212,18 +240,23 @@ class RunPage(QWidget):
         self.started_at = time.monotonic()
         self._tick()
         self.clock.start()
+        self.files_timer.start()
         self._set_running(True)
 
     def show_existing(self, ws: RunWorkspace, wf: Workflow | None, meta: dict[str, Any]):
         """Zeigt einen früheren Lauf aus dem Verlauf an."""
         self.ws, self.wf, self.answers = ws, wf, meta.get("answers", {})
         self.text = ws.read_result()
+        self.activity.start_run()
+        self._set_files_mode(meta.get("result_mode") == "files")
         self.icon.setText(meta.get("icon", "🤖"))
         self.title.setText(meta.get("workflow_name", ws.root.name))
         self.status.setText(f"Lauf vom {_fmt_ts(meta.get('created'))} · {meta.get('title', '')}")
         self.elapsed.setText("")
         if meta.get("status") == "failed":
             self.banner.show_message("error", meta.get("error", "Lauf fehlgeschlagen."))
+        elif self.files_mode:
+            self.banner.show_message("info", "")
         elif not self.text:
             self.banner.show_message("warning", "Für diesen Lauf liegt kein Ergebnis vor.")
         else:
@@ -251,12 +284,31 @@ class RunPage(QWidget):
 
     def _on_done(self):
         self._render()
+        duration = round(time.monotonic() - self.started_at)
+        who = self.settings.backend_label if self.settings.backend == "acp" else "Copilot"
+        if self.files_mode:
+            # Chat-Antwort nur ablegen (Nachvollziehbarkeit), angezeigt werden die Dateien
+            self.ws.write_result(self.text, ANSWER_FILE)
+            self.ws.write_meta(status="done", result_file=ANSWER_FILE, duration_s=duration)
+            files = self.ws.result_files()
+            self.ws.write_meta(files=[f.relative_to(self.ws.root).as_posix() for f in files])
+            n = len(files)
+            self.status.setText(f"Fertig · {n} Datei{'en' if n != 1 else ''} erstellt")
+            if not n:
+                self.banner.show_message(
+                    "warning", "Der Agent hat keine Dateien angelegt. Seine Antwort liegt im Arbeitsordner "
+                               f"(📂) unter {ANSWER_FILE}. Prüfe ggf. die Freigaben in den Einstellungen.")
+            elif not self.warnings:
+                self.banner.show_message("success", f"{who} hat {n} Datei{'en' if n != 1 else ''} erstellt.")
+            self._finish()
+            return
         result = self.ws.write_result(self.text, self.wf.output_name)
-        self.ws.write_meta(status="done", result_file=result.name,
-                           duration_s=round(time.monotonic() - self.started_at))
-        self.status.setText(f"Fertig · Ergebnis gespeichert unter {result.name}")
+        self.ws.write_meta(status="done", result_file=result.name, duration_s=duration)
+        files = self.ws.result_files()  # erst nach result_file, damit ergebnis.md nicht mitzählt
+        self.ws.write_meta(files=[f.relative_to(self.ws.root).as_posix() for f in files])
+        extra = f" · {len(files)} Datei{'en' if len(files) != 1 else ''} erstellt" if files else ""
+        self.status.setText(f"Fertig · Ergebnis gespeichert unter {result.name}{extra}")
         if not self.warnings:
-            who = self.settings.backend_label if self.settings.backend == "acp" else "Copilot"
             self.banner.show_message("success", f"{who} hat geantwortet.")
         self._finish()
 
@@ -276,6 +328,8 @@ class RunPage(QWidget):
 
     def _finish(self):
         self.clock.stop()
+        self.files_timer.stop()
+        self.activity.finish()
         self._tick()
         self.permission.cancel_all()
         self.question.cancel_all()
@@ -298,6 +352,19 @@ class RunPage(QWidget):
             self.cancel_btn.setEnabled(False)
             self.worker.cancel()
 
+    def _set_files_mode(self, on: bool):
+        """„Nur Dateien“: Text verborgen. Sonst Text, darunter Dateien, sobald der Agent welche anlegt."""
+        self.files_mode = on
+        self.text_card.setVisible(not on)
+        for b in (self.md_btn, self.pdf_btn):
+            b.setVisible(not on)
+        self.files.set_workspace(self.ws)
+        self._refresh_files(running=False)
+
+    def _refresh_files(self, running: bool):
+        n = self.files.refresh(running)
+        self.files_card.setVisible(self.files_mode or n > 0)
+
     def _set_running(self, running: bool):
         self.progress.setVisible(running)
         self.cancel_btn.setVisible(running)
@@ -305,6 +372,7 @@ class RunPage(QWidget):
         has_text = bool(self.text) and not running
         for b in (self.md_btn, self.pdf_btn):
             b.setEnabled(has_text)
+        self._refresh_files(running)
         for b in (self.new_btn, self.edit_btn, self.folder_btn):
             b.setEnabled(not running)
         self.running_changed.emit(running)

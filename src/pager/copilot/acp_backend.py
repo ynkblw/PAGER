@@ -12,8 +12,8 @@ import time
 from collections.abc import Callable, Iterator
 
 from pager.agent.events import (
-    AgentEvent, Closed, Connected, Failed, PermissionRequest, QuestionRequest, TextChunk, TurnEnded,
-    TurnFailed,
+    AgentEvent, Closed, Connected, Failed, PermissionRequest, QuestionRequest, TextChunk, ToolCall,
+    TurnEnded, TurnFailed,
 )
 from pager.agent.profiles import AgentSetupError, build_launch, create_session, run_checks
 from pager.agent.session import AgentSession
@@ -56,8 +56,15 @@ class AgentRunHandle(RunHandle):
     def __init__(self, session: AgentSession, prompt: str, timeout_s: float, owned: bool):
         self.session, self.prompt, self.timeout_s, self.owned = session, prompt, timeout_s, owned
         self.permission_handler: Callable[[PermissionRequest], None] | None = None
+        self.activity_handler: Callable[[ToolCall], None] | None = None
         self._queue: queue.Queue = queue.Queue()
         self._cancelled = False
+        self._written: dict[str, None] = {}
+        self._kinds: dict[str, str] = {}  # Art je Werkzeugaufruf (Aktualisierungen nennen sie oft nicht)
+
+    @property
+    def written_paths(self) -> list[str]:
+        return list(self._written)
 
     def stream(self) -> Iterator[str]:
         unsubscribe = self.session.subscribe(self._queue.put)
@@ -77,6 +84,13 @@ class AgentRunHandle(RunHandle):
                 event = self._next(deadline)
                 if isinstance(event, TextChunk) and event.role == "agent":
                     yield event.text
+                elif isinstance(event, ToolCall):
+                    if event.kind:
+                        self._kinds[event.tool_call_id] = event.kind
+                    if self._kinds.get(event.tool_call_id) in ("edit", "move"):  # Datei angelegt/geändert/verschoben
+                        self._written.update(dict.fromkeys(event.paths))
+                    if self.activity_handler:
+                        self.activity_handler(event)
                 elif isinstance(event, (PermissionRequest, QuestionRequest)):
                     if self.permission_handler:
                         self.permission_handler(event)  # Oberfläche zeigt Freigabe bzw. Rückfrage
