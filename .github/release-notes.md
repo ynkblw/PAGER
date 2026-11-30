@@ -1,9 +1,11 @@
 ## Neu in dieser Version
 
-- **KI-Agent über ACP (Agent Client Protocol):** PAGER spricht direkt mit Claude Code (später GitHub Copilot CLI). Die Einrichtung erfolgt grafisch unter *Einstellungen → Verbindung zur KI*, mit Einrichtungsprüfung, Anmeldung und Verbindungstest.
-- **Neuer Schritttyp „Agent-Fenster“:** zeigt den Output des Agenten, nimmt eigene Nachrichten entgegen und unterstützt Rückfragen (Auswahl mit ↑/↓ und Enter) und Werkzeug-Freigaben. Welche Bestandteile sichtbar sind, legst du im Editor fest.
-- **Beispiel-Walkthrough „Agent-Direktkontakt (Test)“** zum Prüfen der Verbindung.
-- **Neues Design:** Startseite, farbig hinterlegte Walkthrough-Kacheln und ATLAS-AI-Logo.
+- **Ergebnis als Dateien:** Im Walkthrough-Editor lässt sich unter *Allgemein → Rückgabe* „Nur Dateien des Agenten“ wählen. Dann zeigt PAGER statt der Chat-Antwort die Dateien, die der Agent erstellt hat (z. B. PDF, Bilder, Word), zum Öffnen und Speichern. Der Agent bekommt dafür eine feste Anweisung, wo er die Dateien ablegen soll. Auch im Text-Modus werden erstellte Dateien angeboten.
+- **Arbeitsschritte sichtbar:** Während eines Laufs zeigt PAGER live, woran der Agent gerade arbeitet, auch wenn noch kein Antworttext da ist.
+- **Skills:** Unter *Einstellungen → Skills* einen Ordner wählen. PAGER findet darin alle Skills (Ordner mit `SKILL.md`) und stellt sie dem Agenten bei jedem Lauf zur Verfügung.
+- **Editor:** Schritte und Fragen lassen sich per Drag & Drop verschieben. Die Prompt-Vorschau kann pro Walkthrough abgeschaltet werden.
+- **Bedienung:** Auswahllisten verstellen sich nicht mehr versehentlich mit dem Mausrad, die Seite scrollt stattdessen.
+- **Neues App-Icon und Logo.**
 
 ## Download
 

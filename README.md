@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt%206)-41CD52?logo=qt&logoColor=white)
 ![Plattform](https://img.shields.io/badge/Plattform-Windows%20%7C%20macOS-0078D4)
-![Version](https://img.shields.io/badge/Version-0.2-orange)
+![Version](https://img.shields.io/badge/Version-0.3-orange)
 ![Tests](https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
 </div>
@@ -323,7 +323,7 @@ Windows und macOS, Tests, Starttest und Release mit dem Text aus
 [`.github/release-notes.md`](.github/release-notes.md).
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0      # vorher Version in pyproject.toml und __init__.py anheben
+git tag v0.3.0 && git push origin v0.3.0      # vorher Version in pyproject.toml und __init__.py anheben
 ```
 
 Lokal wird für das eigene System gebaut (Icon aus `resources/app-icon.png`, PyInstaller, Ergebnis in
