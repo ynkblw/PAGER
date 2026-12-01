@@ -1,3 +1,10 @@
+## Neu in 0.5.0
+
+- **Chat:** Neuer Eintrag in der Seitenleiste (über den Einstellungen) – frei mit dem KI-Agenten schreiben, im Stil der Claude-Desktop-App. Mit Anhängen (**+** oder Drag & Drop), Rückfragen und Freigaben direkt über dem Eingabefeld, Stopp-Knopf und „Kopieren“ unter jeder Antwort. Voraussetzung: „KI-Agent über ACP“ oder Demo-Modus.
+- **PAGER-Hilfe:** Der Agent kennt PAGER jetzt vollständig. Ein mitgelieferter Skill beschreibt Bedienung und Technik – frag im Chat einfach „Wie lege ich einen Workflow an?“ oder „Was bewirkt diese Einstellung?“.
+- **Lessons Learned:** Neue Bibliothek in der Seitenleiste. Korrigierst du den Agenten im Chat oder Agent-Fenster, legt er einen Entwurf an (rote Zahl am Symbol). Nach dem Bestätigen ruft er die Lesson bei passenden Aufgaben selbst ab. Mit Posteingang, Archiv, Editor samt Live-Vorschau und Abruftest. Alles wird automatisch eingebunden – nichts einzurichten (abschaltbar unter *Einstellungen → Lessons Learned*).
+- **Aufgeräumter:** Graue Erklärtexte sind kurz; ausführliche Erklärungen stehen hinter einem kleinen **?**. Die Hervorhebung in der Seitenleiste blendet jetzt zügig über.
+
 ## Neu in 0.4.1
 
 - **Seitenleiste:** unter dem ATLAS-AI-Schriftzug steht jetzt „PAGER“; Start, Verlauf und Einstellungen haben Symbole im Apple-Stil statt Emojis.

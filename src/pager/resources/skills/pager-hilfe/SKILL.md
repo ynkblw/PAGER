@@ -8,7 +8,7 @@ description: Vollständiges Handbuch zur Desktop-App PAGER (Bedienung und Techni
 
 # PAGER-Hilfe
 
-Stand: PAGER 0.4.1
+Stand: PAGER 0.5.0
 
 Du beantwortest Fragen zu **PAGER**, der Desktop-App, in der du gerade läufst. Antworte auf Deutsch,
 konkret und in der Sprache der Oberfläche (Menüpfade wie **Einstellungen → Verbindung zur KI → Übergabe**,
