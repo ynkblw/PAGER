@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import (
-    Property, QEasingCurve, QElapsedTimer, QEvent, QObject, QPointF, QPropertyAnimation, QRectF, QSize, Qt,
+    Property, QCoreApplication, QEasingCurve, QElapsedTimer, QEvent, QObject, QPointF, QPropertyAnimation, QRectF, QSize, Qt,
     QTimer, QVariantAnimation, Signal,
 )
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
@@ -125,39 +125,94 @@ class AnimatedStack(QStackedWidget):
     def setCurrentIndex(self, index: int) -> None:  # noqa: N802
         self._switch(lambda: super(AnimatedStack, self).setCurrentIndex(index), index)
 
+    def _zoom_parts(self):
+        if not hasattr(self, "_zoom"):
+            self._zoom = _ZoomOverlay(self)
+            self._zoom_anim = QVariantAnimation(self, easingCurve=QEasingCurve.OutQuart)
+            self._zoom_anim.valueChanged.connect(self._zoom_step)
+            self._zoom_anim.finished.connect(self._zoom.hide)
+        self._zoom_anim.stop()
+        self._transition.anim.stop()
+        self._transition.overlay.hide()
+        return self._zoom, self._zoom_anim
+
     def zoom_from(self, widget: QWidget, tile: QWidget, duration: int = 440) -> None:
         """Wechsel zu ``widget``: ``tile`` (z. B. eine Kachel der bisherigen Seite) wächst auf volle Größe."""
         if not self.animated or not self.isVisible() or not tile.isVisible():
             self.setCurrentWidget(widget)
             return
-        if not hasattr(self, "_zoom"):
-            self._zoom = _ZoomOverlay(self)
-            self._zoom_anim = QVariantAnimation(self, startValue=0.0, endValue=1.0, easingCurve=QEasingCurve.OutQuart)
-            self._zoom_anim.valueChanged.connect(self._zoom_step)
-            self._zoom_anim.finished.connect(self._zoom.hide)
-        z, anim = self._zoom, self._zoom_anim
-        anim.stop()
+        z, anim = self._zoom_parts()
         z.hide()
-        z.old = self.grab()
+        z.bg = self.grab()
         z.tile = tile.grab()
-        z.new = QPixmap()
+        z.page = QPixmap()
         z.start = QRectF(tile.mapTo(self, tile.rect().topLeft()), tile.size())
         z.t = 0.0
         z.setGeometry(self.rect())
         z.raise_()
         z.show()  # deckt den Wechsel ab, bis die neue Seite aufgenommen ist
         super().setCurrentWidget(widget)
-        z.raise_()
+        z.raise_()  # der Seitenwechsel hebt die neue Seite nach oben
 
         def go():
             try:
                 z.hide()
-                z.new = self.grab()
+                z.page = self.grab()
             except RuntimeError:
                 return
-            z.raise_()  # der Seitenwechsel hebt die neue Seite nach oben
+            z.raise_()
             z.show()
             anim.setDuration(duration)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.start()
+
+        QTimer.singleShot(0, go)
+
+    def zoom_back(self, widget: QWidget, find_tile, duration: int = 420) -> None:
+        """Umkehrung von :meth:`zoom_from`: die aktuelle Seite schrumpft in eine Kachel von ``widget``.
+
+        ``find_tile()`` liefert die Kachel erst nach dem Wechsel (die Startseite baut ihre Kacheln dabei
+        neu auf). Ohne Kachel schrumpft die Seite zur Mitte und blendet aus.
+        """
+        if not self.animated or not self.isVisible() or widget is self.currentWidget():
+            self.setCurrentWidget(widget)
+            return
+        z, anim = self._zoom_parts()
+        z.hide()
+        z.page = self.grab()
+        z.bg = QPixmap()
+        z.tile = QPixmap()
+        z.start = QRectF(self.rect())
+        z.t = 1.0
+        z.setGeometry(self.rect())
+        z.raise_()
+        z.show()  # zeigt die bisherige Seite, bis die Startseite fertig aufgebaut ist
+        super().setCurrentWidget(widget)
+        z.raise_()
+
+        def go():
+            try:
+                QCoreApplication.sendPostedEvents()  # neu aufgebaute Kacheln anzeigen und anordnen
+                tile = find_tile()
+                z.hide()
+                z.bg = self.grab()
+                visible = tile is not None and tile.isVisible() and \
+                    QRectF(self.rect()).intersects(QRectF(tile.mapTo(self, tile.rect().topLeft()), tile.size()))
+                if visible:
+                    z.tile = tile.grab()
+                    z.start = QRectF(tile.mapTo(self, tile.rect().topLeft()), tile.size())
+                else:
+                    full = QRectF(self.rect())
+                    z.start = full.adjusted(full.width() * 0.3, full.height() * 0.3,
+                                            -full.width() * 0.3, -full.height() * 0.3)
+            except RuntimeError:
+                return
+            z.raise_()
+            z.show()
+            anim.setDuration(duration)
+            anim.setStartValue(1.0)
+            anim.setEndValue(0.0)
             anim.start()
 
         QTimer.singleShot(0, go)
@@ -186,16 +241,20 @@ class AnimatedStack(QStackedWidget):
 
 
 class _ZoomOverlay(QWidget):
-    """Eine Kachel wächst auf die volle Größe und wird dabei zur neuen Seite (wie beim Öffnen einer App)."""
+    """Eine Kachel wächst auf die volle Größe und wird dabei zur Seite (wie beim Öffnen einer App).
+
+    ``t`` = 0: Kachel an ihrem Platz · ``t`` = 1: Seite füllt alles. Rückwärts abgespielt schrumpft die
+    Seite wieder in ihre Kachel.
+    """
 
     RADIUS = 16
 
     def __init__(self, host: QWidget):
         super().__init__(host)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.old = QPixmap()  # bisherige Seite (Hintergrund)
+        self.bg = QPixmap()  # Seite mit den Kacheln (Hintergrund)
         self.tile = QPixmap()  # Kachel
-        self.new = QPixmap()  # neue Seite
+        self.page = QPixmap()  # Seite, die aus der Kachel wird
         self.start = QRectF()
         self.t = 0.0
         self.hide()
@@ -212,8 +271,8 @@ class _ZoomOverlay(QWidget):
         radius = self.RADIUS * (1 - t)
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        if not self.old.isNull():  # Hintergrund tritt leicht zurück
-            p.drawPixmap(0, 0, self.old)
+        if not self.bg.isNull():  # Hintergrund tritt leicht zurück
+            p.drawPixmap(0, 0, self.bg)
             p.fillRect(self.rect(), QColor(245, 245, 247, round(150 * t)))
         p.setPen(Qt.NoPen)
         for spread, alpha in ((14, 10), (8, 14), (3, 18)):  # weicher Schatten unter der Kachel
@@ -224,14 +283,14 @@ class _ZoomOverlay(QWidget):
         clip.addRoundedRect(r, radius, radius)
         p.setClipPath(clip)
         p.fillRect(r, QColor(245, 245, 247))
-        if not self.new.isNull():  # neue Seite füllt die Kachel (seitenverhältnistreu, mittig)
-            dpr = self.new.devicePixelRatio()
-            nw, nh = self.new.width() / dpr, self.new.height() / dpr  # logische Größe
+        if not self.page.isNull():  # Seite füllt die Kachel (seitenverhältnistreu, mittig)
+            dpr = self.page.devicePixelRatio()
+            nw, nh = self.page.width() / dpr, self.page.height() / dpr  # logische Größe
             scale = max(r.width() / nw, r.height() / nh)
             w, h = nw * scale, nh * scale
             p.setOpacity(min(1.0, t * 1.6))
-            p.drawPixmap(QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h), self.new,
-                         QRectF(self.new.rect()))
+            p.drawPixmap(QRectF(r.center().x() - w / 2, r.center().y() - h / 2, w, h), self.page,
+                         QRectF(self.page.rect()))
         if not self.tile.isNull():  # Kachel blendet zu Beginn aus
             p.setOpacity(max(0.0, 1.0 - t * 2.2))
             p.drawPixmap(r, self.tile, QRectF(self.tile.rect()))

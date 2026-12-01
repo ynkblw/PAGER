@@ -60,6 +60,16 @@ def brand_logo(width: int, ratio: float = 1.0) -> QPixmap:
     return scaled
 
 
+def brand_wordmark(width: int, ratio: float = 1.0) -> QPixmap:
+    """„PAGER“ im Stil des ATLAS-AI-Schriftzugs (siehe ``scripts/make_wordmark.py``)."""
+    pix = QPixmap(str(RESOURCES / "pager-wordmark.png"))
+    if pix.isNull():
+        return pix
+    scaled = pix.scaledToWidth(int(width * ratio), Qt.SmoothTransformation)
+    scaled.setDevicePixelRatio(ratio)
+    return scaled
+
+
 def shadow(widget: QWidget, blur: int = 24, y: int = 4, alpha: int = 22) -> None:
     effect = QGraphicsDropShadowEffect(widget)
     effect.setBlurRadius(blur)

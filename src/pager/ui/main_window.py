@@ -28,7 +28,8 @@ from pager.ui.pages.settings import SettingsPage
 from pager.ui.pages.wizard import WizardPage
 from pager.ui import devmode
 from pager.ui.motion import AnimatedStack, Pill
-from pager.ui.theme import C, app_icon, brand_logo
+from pager.ui.icons import ICON_SIZE, symbol
+from pager.ui.theme import C, app_icon, brand_logo, brand_wordmark
 from pager.ui.widgets.common import label
 
 
@@ -51,13 +52,21 @@ class Sidebar(QFrame):
         logo.setPixmap(brand_logo(150, self.devicePixelRatioF()))
         logo.setToolTip(f"PAGER {__version__}")
         lay.addWidget(logo)
-        lay.addSpacing(30)
+        lay.addSpacing(5)
+        word = QLabel()  # „PAGER“ im Stil des Schriftzugs, kleiner und zentriert darunter
+        word.setObjectName("Logo")
+        word.setAlignment(Qt.AlignCenter)
+        word.setPixmap(brand_wordmark(62, self.devicePixelRatioF()))
+        lay.addWidget(word)
+        lay.addSpacing(28)
 
         self.group = QButtonGroup(self)
         self.buttons: dict[str, QPushButton] = {}
 
-        def nav(key: str, text: str) -> QPushButton:
-            btn = QPushButton(text)
+        def nav(key: str, text: str, icon: str) -> QPushButton:
+            btn = QPushButton(f"  {text}")
+            btn.setIcon(symbol(icon))
+            btn.setIconSize(ICON_SIZE)
             btn.setObjectName("NavButton")
             btn.setCheckable(True)
             btn.setCursor(Qt.PointingHandCursor)
@@ -66,10 +75,10 @@ class Sidebar(QFrame):
             self.buttons[key] = btn
             return btn
 
-        lay.addWidget(nav("home", "🧭   Start"))
-        lay.addWidget(nav("history", "🕘   Verlauf"))
+        lay.addWidget(nav("home", "Start", "house"))
+        lay.addWidget(nav("history", "Verlauf", "clock"))
         lay.addStretch()
-        lay.addWidget(nav("settings", "⚙️   Einstellungen"))
+        lay.addWidget(nav("settings", "Einstellungen", "gear"))
         lay.addSpacing(10)
 
         box = QFrame()
@@ -208,7 +217,9 @@ class MainWindow(QMainWindow):
         self.show_home()
 
     # ---- Navigation ----------------------------------------------------
-    def _show(self, page: QWidget, nav_key: str, zoom_from: QWidget | None = None) -> bool:
+    def _show(self, page: QWidget, nav_key: str, zoom_from: QWidget | None = None, zoom_into=None) -> bool:
+        """Seite wechseln. ``zoom_from``: Kachel, die zur Seite aufgeht. ``zoom_into``: Funktion, die die
+        Kachel liefert, in die die bisherige Seite zurückschrumpft."""
         current = self.stack.currentWidget()
         if current is self.editor and page is not self.editor and page is not self.wizard:
             if not self.editor.confirm_leave():
@@ -224,6 +235,8 @@ class MainWindow(QMainWindow):
             self.wizard.discard_agent_context()
         if zoom_from is not None:
             self.stack.zoom_from(page, zoom_from)  # Kachel wächst auf die volle Größe
+        elif zoom_into is not None:
+            self.stack.zoom_back(page, zoom_into)  # Seite schrumpft in ihre Kachel zurück
         else:
             self.stack.setCurrentWidget(page)
         self.sidebar.buttons[nav_key].setChecked(True)
@@ -234,7 +247,11 @@ class MainWindow(QMainWindow):
         self.sidebar.buttons[getattr(self, "_nav_key", "home")].setChecked(True)
 
     def show_home(self):
-        if self._show(self.home, "home"):
+        # Aus einem Workflow (Assistent, Lauf, Übergabe) zurück: die Seite schrumpft in ihre Kachel
+        wf = {self.wizard: self.wizard.wf, self.run: self.run.wf, self.handoff: self.handoff.wf}.get(
+            self.stack.currentWidget())
+        tile = (lambda: self.home.card_for(wf)) if wf is not None else None
+        if self._show(self.home, "home", zoom_into=tile):
             self.reload_workflows()  # neue Workflows aus geteilten Ordnern sofort sichtbar
 
     def show_history(self):

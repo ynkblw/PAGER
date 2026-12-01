@@ -1,4 +1,10 @@
-## Neu in dieser Version
+## Neu in 0.4.1
+
+- **Seitenleiste:** unter dem ATLAS-AI-Schriftzug steht jetzt „PAGER“; Start, Verlauf und Einstellungen haben Symbole im Apple-Stil statt Emojis.
+- **Animation zurück:** Beim Verlassen eines Workflows (Zurück-Pfeil, „Start“ in der Seitenleiste, „Neuer Durchlauf“) schrumpft die Seite wieder in ihre Kachel auf der Startseite.
+- **„Start“:** Der Knopf zum Absenden heißt jetzt einfach „▶ Start“.
+
+## Neu in 0.4.0
 
 - **Workflows statt Walkthroughs:** Überall in PAGER heißen die geführten Abläufe jetzt *Workflows*.
 - **Einrichtungsassistent:** Unter *Einstellungen → PAGER einrichten* führt ein Assistent durch die Verbindung zum KI-Agenten: GHE-Adresse eingeben, PAGER testet die Verbindung automatisch.

@@ -233,7 +233,7 @@ class WizardPage(QWidget):
             return "✓  Abschließen"
         if self.backend_label == "Copilot Chat":
             return "📋  Prompt erstellen"
-        return f"▶  An {self.backend_label} senden" if self.settings.backend == "acp" else "▶  An Copilot senden"
+        return "▶  Start"
 
     def _jump(self, index: int):
         if self._agent_busy():

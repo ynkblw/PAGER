@@ -354,7 +354,7 @@ Windows und macOS, Tests, Starttest und Release mit dem Text aus
 [`.github/release-notes.md`](.github/release-notes.md).
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0      # vorher Version in pyproject.toml und __init__.py anheben
+git tag v0.4.1 && git push origin v0.4.1      # vorher Version in pyproject.toml und __init__.py anheben
 ```
 
 Lokal wird für das eigene System gebaut (Icon aus `resources/app-icon.png`, PyInstaller, Ergebnis in
