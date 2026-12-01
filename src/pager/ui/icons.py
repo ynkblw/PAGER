@@ -60,7 +60,35 @@ def _gear(p: QPainter) -> None:
     p.drawEllipse(QPointF(12, 12), 3.2, 3.2)
 
 
-SYMBOLS = {"house": _house, "clock": _clock, "gear": _gear}
+def _book(p: QPainter) -> None:
+    """Aufgeschlagenes Buch (Lessons-Learned-Bibliothek)."""
+    for side in (-1, 1):
+        page = QPainterPath(QPointF(12, 6.4))
+        page.cubicTo(12 + side * 2.2, 4.9, 12 + side * 5.6, 4.6, 12 + side * 8.8, 5.3)
+        page.lineTo(12 + side * 8.8, 18.3)
+        page.cubicTo(12 + side * 5.6, 17.6, 12 + side * 2.2, 17.9, 12, 19.4)
+        p.drawPath(page)
+    p.drawLine(QPointF(12, 6.4), QPointF(12, 19.4))
+
+
+def _bubble(p: QPainter) -> None:
+    """Sprechblase (Chat)."""
+    path = QPainterPath(QPointF(7.4, 4.6))
+    path.lineTo(16.6, 4.6)
+    path.quadTo(20.6, 4.6, 20.6, 8.6)
+    path.lineTo(20.6, 12.6)
+    path.quadTo(20.6, 16.6, 16.6, 16.6)
+    path.lineTo(11.4, 16.6)
+    path.lineTo(7.2, 20.0)
+    path.lineTo(7.4, 16.6)
+    path.quadTo(3.4, 16.6, 3.4, 12.6)
+    path.lineTo(3.4, 8.6)
+    path.quadTo(3.4, 4.6, 7.4, 4.6)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+SYMBOLS = {"house": _house, "clock": _clock, "gear": _gear, "book": _book, "bubble": _bubble}
 
 
 def _render(name: str, color: QColor, size: int, ratio: float) -> QPixmap:
@@ -78,7 +106,7 @@ def _render(name: str, color: QColor, size: int, ratio: float) -> QPixmap:
 
 
 def symbol(name: str, color: str = "#0A6CFF", size: int = 18, disabled: str = "#AEAEB2") -> QIcon:
-    """``QIcon`` eines Symbols (``house``, ``clock``, ``gear``) in 1×, 2× und 3× Auflösung."""
+    """``QIcon`` eines Symbols (``house``, ``clock``, ``gear``, ``book``, ``bubble``) in 1×, 2× und 3× Auflösung."""
     icon = QIcon()
     for ratio in (1.0, 2.0, 3.0):
         icon.addPixmap(_render(name, QColor(color), size, ratio), QIcon.Normal)

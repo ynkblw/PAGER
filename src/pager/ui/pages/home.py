@@ -109,7 +109,6 @@ class HomePage(QWidget):
         head = QVBoxLayout()
         head.setSpacing(2)
         head.addWidget(label("Workflows", "H1"))
-        head.addWidget(label("Wähle einen Workflow, um zu starten.", "Muted"))
         lay.addLayout(head)
 
         self.banner = Banner("warning")
@@ -178,10 +177,8 @@ class HomePage(QWidget):
         card.body.addWidget(icon, 0, Qt.AlignHCenter)
         title = label("Noch keine Workflows", "H2")
         card.body.addWidget(title, 0, Qt.AlignHCenter)
-        text = label("Ein Workflow ist eine Prompt-Vorlage mit Fragebogen: Er führt Schritt für Schritt "
-                     "durch alle Angaben und baut daraus den fertigen Prompt für Copilot. Lege deinen ersten an – der Editor hilft dir dabei – oder importiere "
-                     "eine vorhandene YAML-Datei. In den Einstellungen kannst du außerdem einen "
-                     "gemeinsamen Ordner (z. B. ein Netzlaufwerk) einbinden.", "Muted", wrap=True)
+        text = label("Ein Workflow führt Schritt für Schritt durch alle Angaben und baut daraus den Auftrag "
+                     "für die KI.", "Muted", wrap=True)
         text.setAlignment(Qt.AlignCenter)
         card.body.addWidget(text)
         row = QHBoxLayout()

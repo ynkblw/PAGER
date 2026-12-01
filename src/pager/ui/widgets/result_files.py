@@ -107,12 +107,10 @@ class ResultFilesPanel(QWidget):
         n = len(files)
         self.save_all_btn.setEnabled(n > 0 and not running)
         if n:
-            self.sub.setText(f"{n} Datei{'en' if n != 1 else ''} vom Agenten angelegt"
-                             + (" – der Agent arbeitet noch …" if running else ""))
+            self.sub.setText(f"{n} Datei{'en' if n != 1 else ''}" + (" – Agent arbeitet noch …" if running else ""))
         else:
             self.sub.setText("")
-        self.empty.setText("⏳  Noch keine Dateien – der Agent arbeitet …" if running
-                           else "Der Agent hat keine Dateien im Arbeitsordner abgelegt.")
+        self.empty.setText("⏳  Noch keine Dateien – der Agent arbeitet …" if running else "Keine Dateien angelegt.")
         self.empty.setVisible(n == 0)
         self.flow.setVisible(n > 0)
         self.details.setVisible(n > 0)

@@ -583,31 +583,63 @@ class PageDots(QWidget):
 
 
 class Pill(QWidget):
-    """Hervorhebung hinter dem gewählten Eintrag der Seitenleiste; gleitet zum neuen Eintrag."""
+    """Hervorhebung hinter dem gewählten Eintrag der Seitenleiste.
+
+    Beim Wechsel blendet sie am alten Eintrag zügig aus und am neuen ein (Überblendung, kein Gleiten)."""
 
     moved = Signal()
+    DURATION = 140
 
-    def __init__(self, parent: QWidget):
+    def __init__(self, parent: QWidget, ghost: bool = False):
         super().__init__(parent)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self._anim = QPropertyAnimation(self, b"geometry", self)
-        self._anim.setDuration(NORMAL + 60)
+        self._opacity = 1.0
+        self._anim = QPropertyAnimation(self, b"opacity", self)
+        self._anim.setDuration(self.DURATION)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        # Kopie am alten Eintrag, die ausblendet, während die eigentliche Hervorhebung einblendet
+        self._ghost = None if ghost else Pill(parent, ghost=True)
+        if self._ghost:
+            self._ghost.hide()
+            self._ghost._anim.finished.connect(self._ghost.hide)
         self.lower()
 
-    def move_to(self, rect, animated: bool = True) -> None:
+    def _get_opacity(self) -> float:
+        return self._opacity
+
+    def _set_opacity(self, value: float) -> None:
+        self._opacity = value
+        self.update()
+
+    opacity = Property(float, _get_opacity, _set_opacity)
+
+    def _fade(self, start: float, end: float) -> None:
         self._anim.stop()
-        if not animated or not self.isVisible() or self.geometry().isEmpty():
+        self._anim.setStartValue(start)
+        self._anim.setEndValue(end)
+        self._anim.start()
+
+    def move_to(self, rect, animated: bool = True) -> None:
+        old = self.geometry()
+        if not animated or not self.isVisible() or old.isEmpty() or old == rect:
+            self._anim.stop()
+            self._set_opacity(1.0)
             self.setGeometry(rect)
             self.show()
             return
-        self._anim.setStartValue(self.geometry())
-        self._anim.setEndValue(rect)
-        self._anim.start()
+        ghost = self._ghost
+        ghost.setGeometry(old)
+        ghost.show()
+        ghost.lower()
+        ghost._fade(self._opacity, 0.0)
+        self.setGeometry(rect)
+        self._fade(0.0, 1.0)
+        self.lower()
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        p.setOpacity(self._opacity)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -2)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 14))

@@ -19,7 +19,7 @@ from pager.core import authoring as A
 from pager.core.workflow import AgentStepConfig, Question
 from pager.ui.widgets.agent_console import AgentConsole
 from pager.ui.theme import shadow
-from pager.ui.widgets.common import Banner, Card, button, clear_layout, hline, label
+from pager.ui.widgets.common import Banner, Card, HelpButton, button, clear_layout, hint, hline, label
 from pager.ui.widgets.editor_widgets import (
     ColorSwatches, ConditionEditor, DefaultEditor, EmojiButton, FlowLayout, OptionsEditor, type_combo,
 )
@@ -41,15 +41,17 @@ def _form() -> QFormLayout:
     return form
 
 
-def _row(form: QFormLayout, text: str, widget: QWidget, hint: str = "") -> QWidget:
-    """Fügt eine Zeile hinzu und gibt das Feld-Widget zurück (für ``setRowVisible``)."""
-    if hint:
+def _row(form: QFormLayout, text: str, widget: QWidget, note: str = "", help_text: str = "") -> QWidget:
+    """Fügt eine Zeile hinzu und gibt das Feld-Widget zurück (für ``setRowVisible``).
+
+    ``note``: kurze Erklärung unter dem Feld, ``help_text``: ausführliche Fassung hinter „?“."""
+    if note:
         box = QWidget()
         lay = QVBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         lay.addWidget(widget)
-        lay.addWidget(label(hint, "Faint", wrap=True))
+        lay.addWidget(hint(note, help_text))
         box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         widget = box
     lbl = label(text)
@@ -83,7 +85,7 @@ class _Collapsible(QWidget):
 class _FormPage(QWidget):
     changed = Signal()
 
-    def __init__(self, title: str, subtitle: str):
+    def __init__(self, title: str, subtitle: str, help_text: str = ""):
         super().__init__()
         self._loading = False
         self.lay = QVBoxLayout(self)
@@ -91,9 +93,16 @@ class _FormPage(QWidget):
         self.lay.setSpacing(16)
         self.card = Card(spacing=16, margins=26)
         self.title = label(title, "H1")
-        self.subtitle = label(subtitle, "Muted", wrap=True)
+        self.subtitle = label(subtitle, "Muted")  # kurz, einzeilig
+        self.help_btn = HelpButton(help_text, title)
+        self.help_btn.setVisible(bool(help_text))
+        sub_row = QHBoxLayout()
+        sub_row.setSpacing(6)
+        sub_row.addWidget(self.subtitle)
+        sub_row.addWidget(self.help_btn, 0, Qt.AlignTop)
+        sub_row.addStretch(1)
         self.card.body.addWidget(self.title)
-        self.card.body.addWidget(self.subtitle)
+        self.card.body.addLayout(sub_row)
         self.card.body.addWidget(hline())
         self.form = _form()
         self.card.body.addLayout(self.form)
@@ -112,7 +121,7 @@ class GeneralForm(_FormPage):
     location_changed = Signal(object)  # Path
 
     def __init__(self):
-        super().__init__("Allgemein", "Name und Aussehen des Workflows auf der Startseite.")
+        super().__init__("Allgemein", "Name und Aussehen auf der Startseite.")
         self.draft: dict = {}
 
         self.name = QLineEdit()
@@ -120,7 +129,7 @@ class GeneralForm(_FormPage):
         _row(self.form, "Name *", self.name)
 
         self.description = QPlainTextEdit()
-        self.description.setPlaceholderText("Kurz beschreiben, wobei der Workflow hilft – erscheint auf der Kachel.")
+        self.description.setPlaceholderText("Wobei hilft der Workflow? Steht auf der Kachel.")
         self.description.setFixedHeight(76)
         _row(self.form, "Beschreibung", self.description)
 
@@ -134,27 +143,27 @@ class GeneralForm(_FormPage):
         lr.addWidget(self.colors, 1)
         _row(self.form, "Symbol & Farbe", look)
         self.background = ColorSwatches(A.BACKGROUNDS)
-        _row(self.form, "Hintergrund", self.background,
-             "Hinterlegt die Kachel auf der Startseite farbig. Weiß = keine Hinterlegung.")
+        _row(self.form, "Hintergrund", self.background, "Farbe der Kachel. Weiß = keine.")
 
         self.category = QComboBox()
         self.category.setEditable(True)
         self.category.setMinimumWidth(280)
-        _row(self.form, "Kategorie", self.category, "Gruppiert die Kacheln auf der Startseite.")
+        _row(self.form, "Kategorie", self.category, "Gruppiert die Kacheln.")
 
         self.result_mode = QComboBox()
         for key, text in RESULT_MODES.items():
             self.result_mode.addItem(text, key)
         self.result_mode.setMinimumWidth(280)
-        _row(self.form, "Rückgabe", self.result_mode,
-             "„Nur Dateien“: Die Antwort des Agenten im Chat wird nicht angezeigt. PAGER listet stattdessen die "
-             "Dateien, die der Agent im Arbeitsordner anlegt, zum Öffnen und Speichern. Gilt für „KI-Agent über "
-             "ACP“ und den Demo-Modus – bei Copilot Chat wird immer die eingefügte Antwort gezeigt.")
+        _row(self.form, "Rückgabe", self.result_mode, "Was am Ende angezeigt wird.",
+             "<b>Antwort als Text</b>: PAGER zeigt die Antwort des Agenten.<br><br>"
+             "<b>Nur Dateien</b>: Die Chat-Antwort wird nicht angezeigt. PAGER listet stattdessen die Dateien, die "
+             "der Agent im Arbeitsordner anlegt, zum Öffnen und Speichern.<br><br>Gilt für „KI-Agent über ACP“ und "
+             "den Demo-Modus – bei Copilot Chat wird immer die eingefügte Antwort gezeigt.")
         self.final_request = QCheckBox("Am Ende einen Auftrag an den Agenten senden")
-        _row(self.form, "Abschluss", self.final_request,
-             "Abschalten bei Workflows, in denen schon vorher in Agent-Fenstern mit dem Agenten gearbeitet "
-             "wird. „Abschließen“ beendet den Workflow dann ohne weiteren Auftrag – angezeigt werden die "
-             "Dateien des Agenten bzw. die Angaben und Gesprächsverläufe. Die Prompt-Vorlage wird nicht genutzt.")
+        _row(self.form, "Abschluss", self.final_request, "Aus, wenn schon in Agent-Fenstern gearbeitet wird.",
+             "Abschalten bei Workflows, in denen schon vorher in Agent-Fenstern mit dem Agenten gearbeitet wird. "
+             "„Abschließen“ beendet den Workflow dann ohne weiteren Auftrag – angezeigt werden die Dateien des "
+             "Agenten bzw. die Angaben und Gesprächsverläufe. Die Prompt-Vorlage wird dann nicht genutzt.")
 
         self.location = QComboBox()
         self.location_row = _row(self.form, "Speicherort", self.location)
@@ -165,14 +174,14 @@ class GeneralForm(_FormPage):
         adv = _Collapsible("Erweitert")
         self.card.body.addWidget(adv)
         self.wf_id = QLineEdit()
-        _row(adv.form, "ID", self.wf_id, "Eindeutiger Kurzname, wird auch als Dateiname verwendet.")
+        _row(adv.form, "ID", self.wf_id, "Kurzname, zugleich Dateiname.")
         self.output = QLineEdit()
         self.output.setPlaceholderText("ergebnis.md")
         _row(adv.form, "Ergebnis-Datei", self.output)
         self.order = QSpinBox()
         self.order.setRange(0, 999)
         self.order.setMaximumWidth(120)
-        _row(adv.form, "Reihenfolge", self.order, "Kleinere Zahl = weiter vorne auf der Startseite.")
+        _row(adv.form, "Reihenfolge", self.order, "Kleiner = weiter vorne.")
         self.lay.addStretch()
 
         self.name.textChanged.connect(self._on_name)
@@ -248,11 +257,12 @@ class GeneralForm(_FormPage):
 
 class StepForm(_FormPage):
     SUBTITLES = {
-        False: "Ein Schritt fasst zusammengehörige Fragen auf einer Seite zusammen.",
-        True: "Ein Agent-Fenster zeigt den rohen Output des KI-Agenten und lässt den Nutzer direkt mit ihm "
-              "schreiben. Das Ergebnis steht danach in der Prompt-Vorlage zur Verfügung. Voraussetzung: "
-              "Übergabe „KI-Agent über ACP“ oder Demo-Modus.",
+        False: "Fragen, die zusammen auf einer Seite stehen.",
+        True: "Direkter Chat mit dem KI-Agenten.",
     }
+    AGENT_HELP = ("Ein Agent-Fenster zeigt den Output des KI-Agenten und lässt den Nutzer direkt mit ihm schreiben. "
+                  "Das Ergebnis steht danach in der Prompt-Vorlage zur Verfügung.<br><br>Voraussetzung: Übergabe "
+                  "„KI-Agent über ACP“ oder Demo-Modus.")
 
     def __init__(self):
         super().__init__("Schritt", self.SUBTITLES[False])
@@ -275,9 +285,11 @@ class StepForm(_FormPage):
             "Erste Nachricht an den Agenten, z. B.\nPrüfe die Angaben zu {{ anzeige.<id> }} und stelle Rückfragen.\n\n"
             "Leer lassen, wenn der Nutzer das Gespräch selbst beginnt.")
         self.agent_prompt_row = _row(
-            self.form, "Startnachricht", self.agent_prompt,
-            "Bausteine wie in der Prompt-Vorlage: {{ anzeige.<id> }}, {{ answers.<id> }}, "
-            "{{ agent.<fenster>.antwort }}. Hochgeladene Dateien liegen im Arbeitsordner: {{ dateien_pfade }}.")
+            self.form, "Startnachricht", self.agent_prompt, "Bausteine wie in der Prompt-Vorlage.",
+            "Verfügbar sind dieselben Bausteine wie in der Prompt-Vorlage, z. B.<br>"
+            "<code>{{ anzeige.&lt;id&gt; }}</code>, <code>{{ answers.&lt;id&gt; }}</code>, "
+            "<code>{{ agent.&lt;fenster&gt;.antwort }}</code>.<br><br>Hochgeladene Dateien liegen im Arbeitsordner: "
+            "<code>{{ dateien_pfade }}</code>.")
         opts = QWidget()
         ol = QVBoxLayout(opts)
         ol.setContentsMargins(0, 0, 0, 0)
@@ -301,10 +313,10 @@ class StepForm(_FormPage):
             box.toggled.connect(lambda v, k=key: self._set_agent(k, v))
             grid.addWidget(box, i // 2, i % 2)
             self.display_checks[key] = box
-        self.agent_display_row = _row(self.form, "Anzeige", disp,
-                                      "Welche Bestandteile das Agent-Fenster zeigt. Antworttext, Rückfragen und "
-                                      "Freigabe-Anfragen sind immer sichtbar, ACP-Rohdaten im Entwicklermodus. "
-                                      "Tooltips erklären die Punkte.")
+        self.agent_display_row = _row(
+            self.form, "Anzeige", disp, "Was das Agent-Fenster zeigt.",
+            "Antworttext, Rückfragen und Freigabe-Anfragen sind immer sichtbar, ACP-Rohdaten im Entwicklermodus."
+            "<br><br>" + "<br>".join(f"<b>{text}</b>: {tip}" for _, text, tip in A.AGENT_DISPLAY))
         self.agent_placeholder = QLineEdit()
         self.agent_placeholder.setPlaceholderText("Nachricht an den Agenten … (Strg+Enter sendet)")
         self.agent_placeholder_row = _row(self.form, "Eingabehinweis", self.agent_placeholder)
@@ -345,6 +357,8 @@ class StepForm(_FormPage):
         agent = self.is_agent
         self.title.setText(f"{'💬 Agent-Fenster' if agent else 'Schritt'} {number}")
         self.subtitle.setText(self.SUBTITLES[agent])
+        self.help_btn.help_text, self.help_btn.help_title = self.AGENT_HELP, "Agent-Fenster"
+        self.help_btn.setVisible(agent)
         self.step_title.setText(step["title"])
         self.description.setPlainText(step.get("description") or "")
         self.description.setPlaceholderText("Optionaler Erklärungstext oberhalb des Agent-Fensters" if agent
@@ -429,7 +443,7 @@ class StepForm(_FormPage):
 
 class QuestionForm(_FormPage):
     def __init__(self):
-        super().__init__("Frage", "Was soll der Nutzer an dieser Stelle angeben?")
+        super().__init__("Frage", "Was soll der Nutzer angeben?")
         self.q: dict = {}
         self.draft: dict = {}
 
@@ -492,8 +506,8 @@ class QuestionForm(_FormPage):
         self.filter.setEditable(True)
         for name, flt in A.FILE_FILTER_PRESETS.items():
             self.filter.addItem(name, flt)
-        self.filter_row = _row(self.form, "Erlaubte Dateien", self.filter,
-                               "Vorlage wählen oder eigenen Filter eintragen, z. B. „Zeichnungen (*.pdf *.dxf)“.")
+        self.filter_row = _row(self.form, "Erlaubte Dateien", self.filter, "Vorlage wählen oder eigenen Filter.",
+                               "Eigener Filter: Name und Muster in Klammern, z. B. „Zeichnungen (*.pdf *.dxf)“.")
 
         self.default = DefaultEditor()
         self.default_row = _row(self.form, "Standardwert", self.default)
@@ -503,9 +517,10 @@ class QuestionForm(_FormPage):
         adv = _Collapsible("Erweitert")
         self.card.body.addWidget(adv)
         self.qid = QLineEdit()
-        self.qid_row = _row(adv.form, "ID", self.qid,
-                            "Name der Antwort in der Prompt-Vorlage, z. B. {{ anzeige.<id> }}. "
-                            "Umbenennen passt Bedingungen und Prompt automatisch an.")
+        self.qid_row = _row(adv.form, "ID", self.qid, "Name der Antwort in der Prompt-Vorlage.",
+                            "Damit greift die Prompt-Vorlage auf die Antwort zu, z. B. "
+                            "<code>{{ anzeige.&lt;id&gt; }}</code>. Umbenennen passt Bedingungen und Prompt "
+                            "automatisch an.")
 
         # Live-Vorschau
         self.preview_card = Card(spacing=12, margins=22)
@@ -670,10 +685,12 @@ class QuestionForm(_FormPage):
 class PromptForm(_FormPage):
     def __init__(self):
         super().__init__(
-            "Prompt-Vorlage",
-            "Dieser Text wird mit den Antworten gefüllt und an Copilot bzw. den KI-Agenten übergeben. Klicke auf einen "
-            "Baustein, um ihn an der Cursorposition einzufügen. Inhalte hochgeladener Dateien werden "
-            "automatisch als „Anhänge“ ans Ende gesetzt.")
+            "Prompt-Vorlage", "Wird mit den Antworten gefüllt und an den Agenten übergeben.",
+            "Dieser Text wird mit den Antworten gefüllt und an Copilot bzw. den KI-Agenten übergeben.<br><br>"
+            "Ein Klick auf einen Baustein fügt ihn an der Cursorposition ein. Inhalte hochgeladener Dateien "
+            "werden automatisch als „Anhänge“ ans Ende gesetzt.<br><br><b>Für Fortgeschrittene:</b> Die Vorlage "
+            "nutzt Jinja2, z. B. <code>{% if answers.&lt;id&gt; %} … {% endif %}</code> für Abschnitte, die nur bei "
+            "bestimmten Antworten erscheinen.")
         self.draft: dict = {}
         self.unused = Banner()
         self.card.body.addWidget(self.unused)
@@ -697,9 +714,6 @@ class PromptForm(_FormPage):
         row.addWidget(self.std_btn)
         row.addStretch()
         self.card.body.addLayout(row)
-        self.card.body.addWidget(label(
-            "Für Fortgeschrittene: Die Vorlage nutzt Jinja2, z. B. {% if answers.<id> %} … {% endif %} "
-            "für Abschnitte, die nur bei bestimmten Antworten erscheinen.", "Faint", wrap=True))
 
         self.preview_card = Card(spacing=10, margins=22)
         self.preview_card.body.addWidget(label("👁  Vorschau mit Beispielantworten", "H3"))

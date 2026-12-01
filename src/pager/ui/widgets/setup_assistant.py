@@ -28,10 +28,8 @@ from pager.ui.widgets.common import button, clear_layout, label, set_prop
 DEFAULT_AGENT = "copilot"  # ohne Entwicklermodus: GitHub Copilot CLI über ACP
 TEST_TIMEOUT_S = 120
 CHOICES = {
-    "copilot": ("🧑‍✈️", "GitHub Copilot CLI", "Copilot direkt über ACP („copilot --acp“) – mit eurer "
-                                               "GitHub-Enterprise-Anmeldung."),
-    "claude-code": ("✳️", "Claude Code", "Claude Code über den ACP-Adapter „claude-agent-acp“ – nutzt die "
-                                         "installierte Claude Code CLI."),
+    "copilot": ("🧑‍✈️", "GitHub Copilot CLI", "Mit eurer GitHub-Enterprise-Anmeldung."),
+    "claude-code": ("✳️", "Claude Code", "Nutzt die installierte Claude Code CLI."),
 }
 
 
@@ -173,16 +171,14 @@ class SetupAssistant(QDialog):
         title = label("Willkommen bei PAGER", "Hero")
         title.setAlignment(Qt.AlignCenter)
         lay.addWidget(title)
-        text = label("In wenigen Schritten verbindest du PAGER mit deinem KI-Agenten. "
-                     "Zum Schluss prüft PAGER die Verbindung automatisch.", "Muted", wrap=True)
+        text = label("In wenigen Schritten mit deinem KI-Agenten verbinden.", "Muted", wrap=True)
         text.setAlignment(Qt.AlignCenter)
         lay.addWidget(text)
         lay.addStretch(2)
         return page
 
     def _build_agent(self) -> QWidget:
-        page, lay = _page("Wähle deinen KI-Agenten",
-                          "PAGER spricht über das Agent Client Protocol (ACP) mit dem Agenten.")
+        page, lay = _page("Wähle deinen KI-Agenten", "")
         row = QHBoxLayout()
         row.setSpacing(16)
         self.cards: dict[str, ChoiceCard] = {}
@@ -197,8 +193,7 @@ class SetupAssistant(QDialog):
         return page
 
     def _build_host(self) -> QWidget:
-        page, lay = _page("GitHub-Enterprise-Adresse",
-                          "Die Adresse eurer GitHub-Enterprise-Instanz. Leer lassen, wenn ihr github.com nutzt.")
+        page, lay = _page("GitHub-Enterprise-Adresse", "Leer lassen bei github.com.")
         self.host = QLineEdit(self.settings.ghe_host)
         self.host.setObjectName("BigInput")
         self.host.setPlaceholderText("https://<instanz>.ghe.com")

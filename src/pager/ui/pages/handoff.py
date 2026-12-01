@@ -88,7 +88,7 @@ class HandoffPage(QWidget):
 
         # 1 – Prompt kopieren
         card, c = _step_card(1, "Prompt ist in der Zwischenablage",
-                             "PAGER hat aus deinen Angaben den vollständigen Prompt erstellt und kopiert.")
+                             "Aus deinen Angaben erstellt und kopiert.")
         self.stats = label("", "Faint")
         c.addWidget(self.stats)
         row = QHBoxLayout()
@@ -116,7 +116,7 @@ class HandoffPage(QWidget):
 
         # 2 – Chat öffnen
         card, c = _step_card(2, "In Copilot Chat einfügen und absenden",
-                             "Öffne Copilot Chat, füge den Prompt mit Strg+V ein und sende ihn ab.")
+                             "Copilot Chat öffnen, mit Strg+V einfügen, absenden.")
         self.chat_btn = button("↗  Copilot Chat öffnen", "primary")
         self.chat_btn.clicked.connect(self._open_chat)
         self.chat_hint = label("", "Faint")
@@ -129,9 +129,7 @@ class HandoffPage(QWidget):
 
         # 3 – Antwort zurückholen
         card, c = _step_card(3, "Antwort hier einfügen",
-                             "Kopiere die Antwort von Copilot (Kopieren-Symbol unter der Antwort) und füge "
-                             "sie hier ein. PAGER speichert sie im Verlauf; danach kannst du sie als PDF "
-                             "oder Markdown exportieren.")
+                             "Antwort in Copilot kopieren und hier einfügen.")
         self.answer = QPlainTextEdit()
         self.answer.setPlaceholderText("Antwort von Copilot hier einfügen (Strg+V) …")
         self.answer.setMinimumHeight(200)
@@ -155,7 +153,7 @@ class HandoffPage(QWidget):
         self.edit_btn = edit
         foot.addWidget(edit)
         foot.addStretch()
-        foot.addWidget(label("Der Lauf bleibt im Verlauf, bis eine Antwort eingefügt wurde.", "Faint"))
+        foot.addWidget(label("Bleibt im Verlauf, bis die Antwort da ist.", "Faint"))
         later = button("Später fortsetzen")
         later.clicked.connect(self.later)
         foot.addWidget(later)

@@ -122,6 +122,9 @@ QToolTip {{ background: #2C2C2E; color: white; border: none; padding: 6px 9px; b
 #NavButton:hover {{ background: rgba(20, 70, 150, 0.07); }}
 #NavButton:checked {{ background: transparent; color: {C['text']}; font-weight: 600; }}
 #NavButton:disabled {{ color: #AEAEB2; }}
+#Sidebar #NavBadge {{
+    background: {C['danger']}; color: white; border-radius: 7px; padding: 0 4px; font-size: 7pt; font-weight: 700;
+}}
 #StatusBox {{ background: rgba(255, 255, 255, 0.6); border: 1px solid rgba(20, 70, 150, 0.10); border-radius: 12px; }}
 #StatusTitle {{ color: {C['text']}; font-weight: 600; }}
 #StatusText {{ font-size: 8.5pt; color: {C['muted']}; }}
@@ -353,6 +356,79 @@ QListWidget#QuestionList::item:selected {{ background: #8A5CF6; color: white; }}
 #SetupBox QLabel {{ background: transparent; }}
 #CheckRow {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 11px; }}
 #CheckRow QLabel {{ background: transparent; }}
+
+/* ---------- Hilfe („?“) ---------- */
+QToolButton#HelpButton {{
+    background: {C['surface_alt']}; color: {C['muted']}; border: 1px solid {C['border_strong']}; border-radius: 9px;
+    font-size: 8pt; font-weight: 700; padding: 0;
+}}
+QToolButton#HelpButton:hover {{ background: {C['accent_soft']}; color: {C['accent']}; border-color: {C['accent']}; }}
+#HelpPopup {{ background: #FBFCFE; border: 1px solid #C9D6EA; border-radius: 14px; }}
+#HelpPopup QLabel {{ background: transparent; }}
+#HelpTitle {{ font-size: 11pt; font-weight: 650; color: {C['text']}; padding-bottom: 6px;
+             border-bottom: 1px solid {C['border']}; }}
+#HelpText {{ color: {C['text']}; }}
+
+/* ---------- Chat ---------- */
+#UserBubble {{ background: #E9EFF9; border-radius: 18px; }}
+#UserBubble QLabel {{ background: transparent; }}
+#ChatUserText {{ font-size: 11pt; color: {C['text']}; }}
+#ChatAttachment {{ color: {C['accent']}; font-size: 9pt; font-weight: 600; }}
+#ChatText {{ font-size: 11pt; color: {C['text']}; background: transparent; }}
+#ChatActivity {{ color: {C['muted']}; font-size: 9pt; }}
+#ChatThinking {{ color: {C['muted']}; font-size: 10pt; }}
+#ChatHello {{ font-size: 24pt; font-weight: 600; color: {C['text']}; }}
+#ChatStatus {{ color: {C['faint']}; font-size: 9pt; padding-right: 6px; }}
+#ChatStatus[state="ready"] {{ color: {C['success']}; }}
+#ChatStatus[state="busy"] {{ color: {C['accent']}; }}
+#ChatStatus[state="connecting"] {{ color: {C['warning']}; }}
+#ChatStatus[state="error"] {{ color: {C['danger']}; }}
+QPushButton[variant="suggestion"] {{
+    background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 16px; padding: 7px 14px;
+    color: {C['muted']}; font-weight: 500;
+}}
+QPushButton[variant="suggestion"]:hover {{ border-color: {C['accent']}; color: {C['accent']}; background: {C['accent_soft']}; }}
+#Composer {{ background: {C['surface']}; border: 1px solid {C['border_strong']}; border-radius: 22px; }}
+#Composer QLabel {{ background: transparent; }}
+QPlainTextEdit#ComposerInput {{ background: transparent; border: none; padding: 2px 2px; font-size: 11pt; }}
+QPlainTextEdit#ComposerInput:focus {{ border: none; background: transparent; }}
+QToolButton#ComposerAttach {{
+    background: transparent; border: 1px solid {C['border_strong']}; border-radius: 15px; min-width: 30px;
+    min-height: 30px; max-width: 30px; max-height: 30px; font-size: 14pt; color: {C['muted']};
+}}
+QToolButton#ComposerAttach:hover {{ border-color: {C['accent']}; color: {C['accent']}; background: {C['accent_soft']}; }}
+QToolButton#ComposerSend {{
+    background: {C['accent']}; color: white; border: none; border-radius: 16px; min-width: 32px; min-height: 32px;
+    max-width: 32px; max-height: 32px; font-size: 13pt; font-weight: 700;
+}}
+QToolButton#ComposerSend:hover {{ background: {C['accent_hover']}; }}
+QToolButton#ComposerSend:disabled {{ background: #C9DBF7; }}
+QToolButton#ComposerSend[busy="true"] {{ background: {C['text']}; font-size: 10pt; }}
+#ComposerChip {{ background: {C['accent_soft']}; border: 1px solid #CFE0FF; border-radius: 12px; }}
+#ComposerChip QLabel {{ color: {C['accent']}; font-size: 9pt; font-weight: 600; }}
+QToolButton#ChipRemove {{ background: transparent; border: none; color: {C['accent']}; font-size: 8pt; padding: 0 4px; }}
+
+/* ---------- Lessons Learned ---------- */
+#LessonCard {{ background: {C['surface']}; border: 1px solid rgba(0, 0, 0, 0.06); border-radius: 16px; }}
+#LessonCard[status="entwurf"] {{ border: 1px dashed #C9B27A; }}
+#LessonCard[recurred="true"] {{ border: 1px solid #F0BDB8; }}
+#LessonCard QLabel {{ background: transparent; }}
+#LessonCard[collapsible="true"]:hover {{ border-color: rgba(10, 108, 255, 0.35); }}
+#LessonHead {{ background: transparent; }}
+#LessonTitle {{ font-size: 11pt; font-weight: 650; }}
+#Chevron {{ color: {C['faint']}; font-size: 12pt; }}
+#LessonRecurred {{ background: {C['danger_soft']}; color: {C['danger']}; border-radius: 9px; padding: 2px 9px; font-size: 8.5pt; font-weight: 600; }}
+#LessonStatus {{ border-radius: 9px; padding: 2px 9px; font-size: 8.5pt; font-weight: 600; }}
+#LessonStatus[status="bestaetigt"] {{ background: {C['success_soft']}; color: {C['success']}; }}
+#LessonStatus[status="entwurf"] {{ background: {C['warning_soft']}; color: {C['warning']}; }}
+#LessonStatus[status="verworfen"], #LessonStatus[status="veraltet"] {{ background: {C['surface_alt']}; color: {C['faint']}; border: 1px solid {C['border']}; }}
+#LessonScope {{ color: {C['accent']}; font-size: 9pt; }}
+#DiffOld {{ background: {C['danger_soft']}; border: 1px solid #F5C6C2; border-radius: 10px; }}
+#DiffNew {{ background: {C['success_soft']}; border: 1px solid #BDE5CC; border-radius: 10px; }}
+#DiffOld QLabel, #DiffNew QLabel {{ background: transparent; }}
+#DiffHead {{ font-size: 8pt; font-weight: 600; color: {C['muted']}; }}
+#Code {{ font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt; }}
+QPlainTextEdit#CodeEdit {{ font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt; }}
 
 /* ---------- Einrichtungsassistent ---------- */
 #Assistant {{ background: {C['surface']}; }}

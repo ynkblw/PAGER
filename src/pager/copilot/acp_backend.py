@@ -45,7 +45,8 @@ class AcpBackend(Backend):
         session, owned = self.session, False
         if session is None or session.closed:
             try:
-                session = create_session(self.settings, request.workspace)
+                session = create_session(self.settings, request.workspace,
+                                         {"project": request.workflow_name, "session": request.workspace.name})
             except AgentSetupError as exc:
                 raise BackendError(str(exc)) from exc
             owned = True

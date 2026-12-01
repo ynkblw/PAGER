@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from pager.config import Settings
 from pager.core import skills
+from pager.lessons import provision as lessons_provision
 from pager.copilot import BackendError, RunCancelled, RunRequest, create_backend
 from pager.core.prompting import completion_summary, prepare_prompt
 from pager.core.workflow import Workflow
@@ -61,11 +62,15 @@ class RunWorker(QObject):
             embedded = sum(1 for a in attachments if a.embedded)
             self.log.emit(f"Prompt erstellt: {_n(len(prompt))} Zeichen, {len(attachments)} Anhänge "
                           f"({embedded} eingebettet)")
-            installed = skills.current()
+            installed = skills.for_agent()
             for w in skills.install(installed, self.ws.root):
                 self.warning.emit(w)
             if installed:
                 self.log.emit(f"Skills bereitgestellt: {', '.join(s.name for s in installed)}")
+            if lessons_provision.active(self.settings):
+                for w in lessons_provision.install(self.ws.root):
+                    self.warning.emit(w)
+                self.log.emit("Lessons-Learned eingebunden (MCP-Server „lessons“, Skill „lessons-learned“)")
             if self._cancel_requested:
                 raise RunCancelled()
 

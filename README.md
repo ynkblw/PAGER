@@ -38,7 +38,7 @@ Text (PDF/Markdown-Export) oder als Dateien, die der Agent erstellt hat.
 </details>
 
 **Inhalt:** [Installation](#installation) · [Einrichtung](#einrichtung) ·
-[Workflows erstellen](#workflows-erstellen) · [Agent-Fenster](#agent-fenster) ·
+[Workflows erstellen](#workflows-erstellen) · [Agent-Fenster](#agent-fenster) · [Chat](#chat) ·
 [Daten & Ablage](#daten--ablage) · [Entwicklung](#entwicklung) · [FAQ](#faq)
 
 ## Installation
@@ -265,6 +265,49 @@ Alle Agent-Fenster eines Laufs und der abschließende Auftrag teilen sich **eine
 Agent kennt also das bisherige Gespräch. Verläufe liegen als `agent_<schritt>.md` im Arbeitsordner.
 Im Modus Copilot Chat lässt sich der Schritt überspringen.
 
+## Chat
+
+**Seitenleiste → Chat:** freier Chat mit dem KI-Agenten im Stil der Claude-Desktop-App. Die eigenen
+Nachrichten stehen als Sprechblasen rechts, die Antworten des Agenten als Markdown. Darüber
+erscheinen kleine Arbeitsschritte, darunter **⧉ Kopieren**.
+
+- **Eingabe:** Enter sendet, Umschalt+Enter macht eine neue Zeile. Während einer Antwort wird der
+  Senden-Knopf zu **■ Stopp**.
+- **Anhänge:** **+** oder Dateien auf das Fenster ziehen. Sie werden nach `anhaenge/` im Chat-Ordner
+  kopiert, der Agent liest sie von dort.
+- **Rückfragen und Freigaben** des Agenten erscheinen direkt über dem Eingabefeld.
+- **✎ Neuer Chat** beginnt neu. Je Chat gibt es einen Ordner unter `<Datenordner>/chats/` mit `chat.md`.
+- **Voraussetzung:** Übergabe „KI-Agent über ACP“ oder Demo-Modus.
+
+Der Agent kennt PAGER: Der mitgelieferte Skill **`pager-hilfe`**
+(`src/pager/resources/skills/pager-hilfe/`) beschreibt Bedienung und Technik vollständig. PAGER
+gibt ihn jeder Agent-Sitzung mit, auch Workflows und Agent-Fenstern. Neue Funktionen müssen dort
+nachgetragen werden (siehe `CLAUDE.md`). `tests/test_help_skill.py` prüft das.
+
+## Lessons Learned
+
+**Seitenleiste → Lessons Learned** sammelt, was der Agent früher falsch verstanden hat und wie es
+richtig ist. Jede Lesson folgt dem Muster *Wenn … → dann richtig … → nicht … → weil …*.
+
+- **Korrektur im Chat:** Stellt man im Agent-Fenster eine Fehlinterpretation richtig, meldet der
+  Agent sie als **Entwurf**. Der Entwurf landet im **Posteingang**, die Zahl am Symbol zeigt offene
+  Einträge. Erst nach **Bestätigen** bekommt der Agent die Lesson.
+- **Abruf:** Zu Beginn einer Aufgabe holt sich der Agent höchstens 5 passende bestätigte Lessons, vor
+  riskanten Schritten sucht er gezielt danach.
+- **Editor:** Lessons von Hand anlegen oder Entwürfe nachschärfen, mit Live-Vorschau und
+  Geltungsbereich (Projekt = Workflow-Name, Modul, Werkzeug, Dateitypen, Tags). Der **Abruftest** zeigt,
+  ob der Agent die Lesson bei einer Beispielaufgabe fände. Mit **Ersetzt** wird eine ältere Lesson zu
+  „veraltet“.
+- **Erneut aufgetreten:** Meldet der Agent einen Fehler, zu dem es schon eine bestätigte Lesson gibt,
+  wird sie rot markiert. Dann besser Titel oder Geltungsbereich überarbeiten.
+
+Dafür ist nichts einzurichten: Bei „KI-Agent über ACP“ übergibt PAGER jeder Sitzung den
+MCP-Server `lessons`. PAGER startet ihn selbst (`PAGER --lessons-mcp`). Dazu kommen der Skill
+`lessons-learned` und ein kurzer Hinweis in `.claude/CLAUDE.md` bzw.
+`.github/copilot-instructions.md` im Arbeitsordner. Abschalten lässt sich das unter
+**Einstellungen → Lessons Learned**. Über MCP kann der Agent nur Entwürfe anlegen und bestätigte
+Lessons lesen. Bestätigen, Bearbeiten und Löschen geht nur in PAGER.
+
 ## Daten & Ablage
 
 | Was | Windows | macOS |
@@ -272,6 +315,8 @@ Im Modus Copilot Chat lässt sich der Schritt überspringen.
 | Einstellungen | `%APPDATA%\PAGER\settings.json` | `~/Library/Application Support/PAGER/settings.json` |
 | Eigene Workflows | `%APPDATA%\PAGER\workflows\*.yaml` | `~/Library/Application Support/PAGER/workflows/` |
 | Verlauf (je Lauf ein Ordner) | `%LOCALAPPDATA%\PAGER\runs\` | `~/Library/Application Support/PAGER/runs/` |
+| Chats (je Chat ein Ordner) | `%LOCALAPPDATA%\PAGER\chats\` | `~/Library/Application Support/PAGER/chats/` |
+| Lessons Learned (SQLite) | `%LOCALAPPDATA%\PAGER\lessons.db` | `~/Library/Application Support/PAGER/lessons.db` |
 
 Ein Lauf-Ordner enthält `AUFTRAG.md` (Prompt), `eingaben/` (Kopien der Unterlagen),
 `ergebnisse/` (Dateien des Agenten), `agent_<schritt>.md` (Verläufe), das Ergebnis und `meta.json`.
@@ -334,9 +379,10 @@ src/pager/
 ├── app.py, config.py      Einstieg, Einstellungen und Pfade
 ├── core/                  UI-unabhängige Logik: Modell, Editor-Logik, Prompt, Extraktion, Arbeitsordner, Skills
 ├── agent/                 ACP-Client, Sitzungen, Ereignisse, Agent-Profile, Demo-Agent
+├── lessons/               Lessons-Learned: Datenbank (store), MCP-Server „lessons“, Einbindung (provision)
 ├── copilot/               Backends für den abschließenden Auftrag: ACP, Copilot CLI (alt), Demo
-├── resources/             Logo, App-Icon, mitgelieferte Workflows
-└── ui/                    PySide6-Oberfläche: pages/ (Start, Assistent, Übergabe, Lauf, Verlauf, Einstellungen, Editor), widgets/
+├── resources/             Logo, App-Icon, mitgelieferte Workflows und Skills (pager-hilfe)
+└── ui/                    PySide6-Oberfläche: pages/ (Start, Chat, Assistent, Übergabe, Lauf, Verlauf, Lessons, Einstellungen, Editor), widgets/
 ```
 
 - **Neuer Fragetyp:** `QuestionType` in `core/workflow.py`, Widget in `ui/widgets/fields.py`
@@ -369,6 +415,10 @@ uv run python scripts/build.py --onefile --package   # Windows: dist\PAGER\PAGER
 
 - [x] KI-Agent über ACP (Claude Code) mit Agent-Fenstern, Freigaben, Skills und Ergebnis-Dateien
 - [x] Fertige Programme für Windows und macOS über GitHub Releases
+- [x] Lessons-Learned-Bibliothek mit MCP-Server, Posteingang und Editor (Phase 1 + Teile von 2/3)
+- [x] Chat mit dem Agenten (Anhänge, Rückfragen) und mitgelieferter Hilfe-Skill `pager-hilfe`
+- [ ] Chat: frühere Chats wieder öffnen
+- [ ] Lessons: KI-Ausfüllhilfe, semantische Suche (Embeddings), „Als Lesson speichern“ im Chat, Statistikseite
 - [ ] Umstellung auf die GitHub Copilot CLI (`copilot --acp`) auf der Ziel-GHE
 - [ ] TIA-Integration über Agent-Fenster und TIA-MCP-Server
 - [ ] Praxistest mit echten Workflows

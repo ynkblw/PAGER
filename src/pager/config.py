@@ -66,6 +66,7 @@ class Settings:
     permission_policy: str = "allow"  # allow | ask | read | deny (Auswahl nur im Entwicklermodus)
     mcp_servers: list[dict] = field(default_factory=list)  # [{name, command, args}] – z. B. später TIA
     skills_dir: str = ""  # Ordner mit Skills (Unterordner mit SKILL.md), leer = keine
+    lessons_enabled: bool = True  # Lessons-Learned-Bibliothek (MCP-Server „lessons“ + Skill) einbinden
 
     # Workflows
     show_examples: bool = True  # mitgelieferte Beispiel-Workflows anzeigen

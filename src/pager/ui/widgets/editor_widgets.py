@@ -196,8 +196,6 @@ class OptionsEditor(QWidget):
         row.addStretch()
         row.addWidget(rm)
         lay.addLayout(row)
-        lay.addWidget(label("Der interne Wert wird automatisch erzeugt und in Bedingungen/Prompt verwendet.",
-                            "Faint", wrap=True))
 
     def load(self, options: list[dict]):
         self.options = options
@@ -327,7 +325,7 @@ class ConditionEditor(QWidget):
             self.question.addItem(f"{icon}  {q['label']}", q["id"])
         enabled = bool(candidates)
         self.mode.setEnabled(enabled or bool(condition))
-        self.hint.setText("" if enabled else f"Bedingungen können sich nur auf vorherige Fragen beziehen.")
+        self.hint.setText("" if enabled else "Nur vorherige Fragen möglich.")
         if condition and condition.get("question"):
             self.mode.setCurrentIndex(1)
             idx = self.question.findData(condition["question"])

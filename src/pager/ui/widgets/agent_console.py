@@ -166,8 +166,7 @@ class QuestionPanel(QFrame):
         row.addStretch()
         row.addWidget(cancel)
         lay.addLayout(row)
-        lay.addWidget(label("↑ ↓ auswählen · Leertaste ankreuzen (Mehrfachauswahl) · Enter antworten", "Faint",
-                            wrap=True))
+        lay.addWidget(label("↑ ↓ wählen · Leertaste ankreuzen · Enter antworten", "Faint", wrap=True))
         self._keys = _KeyFilter(self._accept)
         self.request: QuestionRequest | None = None
         self.queue: list[QuestionRequest] = []
@@ -338,6 +337,7 @@ class AgentConsole(QWidget):
         self._unsubscribe = None
         self._role: str | None = None  # Rolle des zuletzt geschriebenen Abschnitts
         self._tools: dict[str, str] = {}
+        self._lesson_calls: dict[str, bool] = {}  # lessons_capture-Aufrufe → Hinweis schon gezeigt?
         self.bridge = AgentBridge()
         self.bridge.event.connect(self._on_event)
 
@@ -604,6 +604,7 @@ class AgentConsole(QWidget):
             self._section("thought" if ev.role == "thought" else "agent")
             self._write(ev.text, "thought" if ev.role == "thought" else "text")
         elif isinstance(ev, ToolCall):
+            self._lesson_hint(ev)
             if self.cfg.show_tools:
                 self._on_tool(ev)
         elif isinstance(ev, Plan) and self.cfg.show_plan:
@@ -667,6 +668,17 @@ class AgentConsole(QWidget):
         self.question.cancel_all()
         self._set_status("Bereit", "ready")
         self.busy_changed.emit(False)
+
+    def _lesson_hint(self, ev: ToolCall) -> None:
+        """Hat der Agent eine Korrektur als Lesson gemeldet, dezent darauf hinweisen."""
+        captures = self._lesson_calls
+        if "lessons_capture" in (ev.title or "").lower():
+            captures.setdefault(ev.tool_call_id, False)
+        if ev.tool_call_id in captures and ev.status == "completed" and not captures[ev.tool_call_id]:
+            captures[ev.tool_call_id] = True
+            self._section("tool")
+            self._write("💡 Lesson-Entwurf erfasst – prüfen und bestätigen unter „Lessons Learned“ in der "
+                        "Seitenleiste.\n", "tool")
 
     def _on_tool(self, ev: ToolCall) -> None:
         title = ev.title or self._tools.get(ev.tool_call_id) or "Werkzeug"

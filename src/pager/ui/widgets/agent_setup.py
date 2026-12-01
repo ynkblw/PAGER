@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
     QHeaderView, QLineEdit, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -18,15 +18,29 @@ from pager.agent import profiles as P
 from pager.agent.events import PERMISSION_POLICIES
 from pager.config import Settings
 from pager.ui import devmode
-from pager.ui.widgets.common import Banner, button, clear_layout, label
+from pager.ui.widgets.common import Banner, HelpButton, button, clear_layout, hint, label
 
 AGENT_HINTS = {
-    "claude-code": "Claude Code wird über den offiziellen ACP-Adapter „claude-agent-acp“ angesprochen. "
-                   "Der Adapter verwendet deine installierte Claude Code CLI und deren Anmeldung.",
-    "copilot": "Die GitHub Copilot CLI spricht ACP direkt („copilot --acp“). Voraussetzung: Die CLI ist "
-               "in eurer Organisation freigegeben und du bist angemeldet.",
-    "custom": "Beliebiger Agent, der das Agent Client Protocol über stdin/stdout spricht.",
+    "claude-code": "Nutzt deine installierte Claude Code CLI und deren Anmeldung.",
+    "copilot": "Muss in eurer Organisation freigegeben sein.",
+    "custom": "Jeder Agent, der ACP spricht.",
 }
+AGENT_HELP = (
+    "<b>Claude Code</b><br>Wird über den offiziellen ACP-Adapter „claude-agent-acp“ angesprochen. Der Adapter "
+    "verwendet deine installierte Claude Code CLI und deren Anmeldung.<br><br>"
+    "<b>GitHub Copilot CLI</b><br>Spricht ACP direkt („copilot --acp“). Voraussetzung: Die CLI ist in eurer "
+    "Organisation freigegeben und du bist angemeldet (copilot login).<br><br>"
+    "<b>Eigener ACP-Agent</b><br>Beliebiges Programm, das das Agent Client Protocol über stdin/stdout spricht.")
+POLICY_HELP = (
+    "<b>Alles erlauben</b> (Standard): Der Agent darf ohne Rückfrage Dateien ändern und Befehle ausführen.<br><br>"
+    "<b>Nachfragen</b>: PAGER zeigt jede Werkzeug-Anfrage (Datei schreiben, Befehl ausführen …) zur Freigabe an."
+    "<br><br><b>Nur lesen</b>: Lesen, Suchen und Nachdenken laufen ohne Rückfrage, alles andere fragt PAGER nach."
+    "<br><br><b>Nichts erlauben</b>: Der Agent darf keine Werkzeuge benutzen und antwortet nur mit Text.")
+MCP_HELP = (
+    "MCP-Server erweitern den Agenten um Werkzeuge, z. B. später der TIA-MCP-Server. PAGER gibt sie jeder "
+    "Agent-Sitzung mit (Transport: stdio).<br><br>Argumente durch Leerzeichen trennen, Pfade mit Leerzeichen in "
+    "Anführungszeichen setzen.<br><br>Der Server „lessons“ für Lessons Learned ist automatisch dabei und muss "
+    "hier nicht eingetragen werden.")
 MODEL_SUGGESTIONS = {
     "claude-code": ["", "opus", "sonnet", "haiku"],
     "copilot": ["", "auto"],
@@ -95,7 +109,7 @@ class AgentSetupPanel(QWidget):
             self.agent.addItem(text, key)
         self.agent.currentIndexChanged.connect(self._on_agent)
         self.agent_hint = label("", "Faint", wrap=True)
-        self._row("Agent", self._stack(self.agent, self.agent_hint))
+        self._row("Agent", self._stack(self.agent, self._with_button(self.agent_hint, AGENT_HELP, "KI-Agenten")))
         root.addLayout(form)
 
         # ---- Prüfliste --------------------------------------------------------
@@ -141,12 +155,10 @@ class AgentSetupPanel(QWidget):
         self.claude_row = self._row("Claude Code CLI", self._stack(self._browse(self.claude_path), self.use_installed))
         self.adapter = QLineEdit()
         self.adapter.setPlaceholderText(f"leer = automatisch (claude-agent-acp oder npx -y {P.ADAPTER_PACKAGE})")
-        self.adapter_row = self._row("ACP-Adapter", self._hint(
-            self.adapter, "Startbefehl des Adapters, z. B. Pfad zu claude-agent-acp(.exe)."))
+        self.adapter_row = self._row("ACP-Adapter", self._hint(self.adapter, "z. B. Pfad zu claude-agent-acp"))
         self.copilot_path = QLineEdit()
         self.copilot_path.setPlaceholderText("leer = automatisch suchen (copilot im PATH)")
-        self.copilot_row = self._row("Copilot CLI", self._hint(
-            self._browse(self.copilot_path), "Wird mit „--acp“ gestartet. Anmeldung: copilot login."))
+        self.copilot_row = self._row("Copilot CLI", self._browse(self.copilot_path))
         self.command = QLineEdit()
         self.command.setPlaceholderText("z. B. /pfad/zu/mein-agent --acp")
         self.command_row = self._row("Startbefehl", self.command)
@@ -154,14 +166,14 @@ class AgentSetupPanel(QWidget):
         self.model.setEditable(True)
         self.model.lineEdit().setPlaceholderText("leer = Standard des Agenten")
         self.model.setMinimumWidth(260)
-        self._row("Modell", self._hint(self.model, "Lässt sich im Agent-Fenster auch während der Sitzung wechseln, "
-                                                   "falls der Agent Modelle anbietet."))
+        self._row("Modell", self._hint(self.model, "Auch im Agent-Fenster umschaltbar."))
         self.policy = QComboBox()
         for key, text in PERMISSION_POLICIES.items():
             self.policy.addItem(text, key)
         self.policy.currentIndexChanged.connect(self._on_policy)
         self.policy_hint = label("", "Faint", wrap=True)
-        self.policy_row = self._row("Freigaben", self._stack(self.policy, self.policy_hint))
+        self.policy_row = self._row("Freigaben", self._stack(
+            self.policy, self._with_button(self.policy_hint, POLICY_HELP, "Freigaben")))
         self.args = QLineEdit()
         self.args.setPlaceholderText("optional, z. B. --add-dir=C:\\Projekte")
         self._row("Parameter", self.args)
@@ -169,7 +181,7 @@ class AgentSetupPanel(QWidget):
         self.timeout.setRange(1, 240)
         self.timeout.setSuffix(" min")
         self.timeout.setMaximumWidth(140)
-        self._row("Zeitlimit", self._hint(self.timeout, "Höchstdauer des abschließenden Auftrags."))
+        self._row("Zeitlimit", self._hint(self.timeout, "Für den abschließenden Auftrag."))
 
         self.mcp = QTableWidget(0, 3)
         self.mcp.setObjectName("OptionsTable")
@@ -194,9 +206,7 @@ class AgentSetupPanel(QWidget):
         mr.addWidget(rem)
         mr.addStretch()
         ml.addLayout(mr)
-        ml.addWidget(label("Optional: MCP-Server, die PAGER jeder Agent-Sitzung mitgibt (stdio), z. B. später der "
-                           "TIA-MCP-Server. Argumente durch Leerzeichen getrennt, Pfade mit Leerzeichen in "
-                           "Anführungszeichen.", "Faint", wrap=True))
+        ml.addWidget(hint("Optional: zusätzliche Werkzeuge für den Agenten.", MCP_HELP, "MCP-Server"))
         self._row("MCP-Server", mcp_box)
         root.addLayout(form2)
         self._checks_running = False
@@ -222,7 +232,20 @@ class AgentSetupPanel(QWidget):
         return box
 
     def _hint(self, widget: QWidget, text: str) -> QWidget:
-        return self._stack(widget, label(text, "Faint", wrap=True))
+        return self._stack(widget, hint(text))
+
+    @staticmethod
+    def _with_button(lbl: QWidget, help_text: str, title: str) -> QWidget:
+        box = QWidget()
+        lay = QHBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        if isinstance(lbl, QLabel):
+            lbl.setWordWrap(False)
+        lay.addWidget(lbl)
+        lay.addWidget(HelpButton(help_text, title), 0, Qt.AlignTop)
+        lay.addStretch(1)
+        return box
 
     def _browse(self, edit: QLineEdit) -> QWidget:
         box = QWidget()
@@ -327,10 +350,10 @@ class AgentSetupPanel(QWidget):
 
     def _on_policy(self) -> None:
         texts = {
-            "ask": "PAGER zeigt jede Werkzeug-Anfrage des Agenten (Datei schreiben, Befehl ausführen …) zur Freigabe an.",
-            "read": "Lesen, Suchen und Nachdenken laufen ohne Rückfrage, alles andere fragt PAGER nach.",
-            "deny": "Der Agent darf keine Werkzeuge benutzen und antwortet nur mit Text.",
-            "allow": "Standard. Der Agent darf ohne Rückfrage Dateien ändern und Befehle ausführen.",
+            "ask": "PAGER fragt bei jedem Werkzeug nach.",
+            "read": "Lesen frei, alles andere mit Rückfrage.",
+            "deny": "Nur Textantworten, keine Werkzeuge.",
+            "allow": "Agent arbeitet ohne Rückfragen (Standard).",
         }
         self.policy_hint.setText(texts.get(self.policy.currentData(), ""))
 
@@ -373,7 +396,7 @@ class AgentSetupPanel(QWidget):
         if snap is None:
             return
         self.test_btn.setEnabled(False)
-        self.test_state.setText("⏳  Agent wird gestartet … (beim ersten Start über npx kann das dauern)")
+        self.test_state.setText("⏳  Agent wird gestartet …")
         self.test_banner.show_message("info", "")
         cwd = Path(tempfile.mkdtemp(prefix="pager-test-"))
         threading.Thread(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import shutil
+import sqlite3
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -18,11 +19,14 @@ from pager.config import Settings, builtin_workflow_dir, user_workflow_dir
 from pager.core import authoring, skills
 from pager.core.workflow import Workflow, WorkflowLoadError, load_workflow, load_workflows
 from pager.core.prompting import prepare_prompt
+from pager.lessons import default_store
 from pager.core.workspace import RunWorkspace
+from pager.ui.pages.chat import ChatPage
 from pager.ui.pages.editor import WorkflowEditorPage
 from pager.ui.pages.handoff import HandoffPage
 from pager.ui.pages.history import HistoryPage
 from pager.ui.pages.home import HomePage
+from pager.ui.pages.lessons import LessonsPage
 from pager.ui.pages.run import RunPage
 from pager.ui.pages.settings import SettingsPage
 from pager.ui.pages.wizard import WizardPage
@@ -44,7 +48,7 @@ class Sidebar(QFrame):
         lay.setContentsMargins(14, 30, 14, 16)
         lay.setSpacing(3)
 
-        self.pill = Pill(self)  # gleitende Hervorhebung hinter dem gewählten Eintrag
+        self.pill = Pill(self)  # Hervorhebung hinter dem gewählten Eintrag (blendet über)
 
         logo = QLabel()
         logo.setObjectName("Logo")
@@ -77,7 +81,17 @@ class Sidebar(QFrame):
 
         lay.addWidget(nav("home", "Start", "house"))
         lay.addWidget(nav("history", "Verlauf", "clock"))
+        lay.addWidget(nav("lessons", "Lessons Learned", "book"))
+        # Zähler offener Entwürfe als Abzeichen an der Ecke des Symbols (wie bei App-Symbolen)
+        self.lessons_badge = label("", "NavBadge")
+        self.lessons_badge.setParent(self.buttons["lessons"])
+        self.lessons_badge.setAlignment(Qt.AlignCenter)
+        self.lessons_badge.setFixedHeight(15)
+        self.lessons_badge.setMinimumWidth(15)
+        self.lessons_badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.lessons_badge.hide()
         lay.addStretch()
+        lay.addWidget(nav("chat", "Chat", "bubble"))
         lay.addWidget(nav("settings", "Einstellungen", "gear"))
         lay.addSpacing(10)
 
@@ -106,6 +120,16 @@ class Sidebar(QFrame):
         version.setAlignment(Qt.AlignCenter)
         lay.addWidget(version)
         devmode.bind(self, self.dev_badge.setVisible)
+
+    def set_lessons_badge(self, inbox: int) -> None:
+        """Anzahl offener Entwürfe (und erneut aufgetretener Fehler) am Eintrag „Lessons Learned“."""
+        btn = self.buttons["lessons"]
+        self.lessons_badge.setText(str(inbox) if inbox < 100 else "99+")
+        self.lessons_badge.adjustSize()
+        self.lessons_badge.move(23, 3)
+        self.lessons_badge.setVisible(bool(inbox))
+        btn.setToolTip(f"{inbox} Einträge im Posteingang warten auf Prüfung" if inbox else
+                       "Was der Agent früher falsch verstanden hat – und wie es richtig ist")
 
     def _follow(self, btn: QPushButton, animated: bool = True) -> None:
         self.pill.move_to(btn.geometry(), animated)
@@ -175,14 +199,19 @@ class MainWindow(QMainWindow):
         self.settings_page = SettingsPage(settings)
         self.editor = WorkflowEditorPage(settings)
         self.handoff = HandoffPage(settings)
+        self.lessons = LessonsPage(default_store)
+        self.chat = ChatPage(settings)
         for page in (self.home, self.wizard, self.run, self.history, self.settings_page, self.editor,
-                     self.handoff):
+                     self.handoff, self.lessons, self.chat):
             self.stack.addWidget(page)
 
         # Navigation
         nav = self.sidebar.buttons
         nav["home"].clicked.connect(self.show_home)
         nav["history"].clicked.connect(self.show_history)
+        nav["lessons"].clicked.connect(self.show_lessons)
+        nav["chat"].clicked.connect(self.show_chat)
+        self.chat.open_settings.connect(self.show_settings)
         nav["settings"].clicked.connect(self.show_settings)
 
         # Ablauf
@@ -213,6 +242,13 @@ class MainWindow(QMainWindow):
         self.editor.leave.connect(self._leave_editor)
         self.editor.test_requested.connect(self._test_workflow)
 
+        # Lessons Learned: Entwürfe, die der Agent meldet, ohne Neustart anzeigen
+        self.lessons.changed.connect(self._update_lessons_badge)
+        self._lessons_timer = QTimer(self, interval=4000)
+        self._lessons_timer.timeout.connect(self._poll_lessons)
+        self._lessons_timer.start()
+        self._update_lessons_badge()
+
         self._on_settings_saved()
         self.show_home()
 
@@ -221,6 +257,11 @@ class MainWindow(QMainWindow):
         """Seite wechseln. ``zoom_from``: Kachel, die zur Seite aufgeht. ``zoom_into``: Funktion, die die
         Kachel liefert, in die die bisherige Seite zurückschrumpft."""
         current = self.stack.currentWidget()
+        if current is self.lessons and page is not self.lessons:
+            if not self.lessons.confirm_leave():
+                self._sync_nav()
+                return False
+            self.lessons.discard_editor()
         if current is self.editor and page is not self.editor and page is not self.wizard:
             if not self.editor.confirm_leave():
                 self._sync_nav()
@@ -260,6 +301,32 @@ class MainWindow(QMainWindow):
 
     def show_settings(self):
         self._show(self.settings_page, "settings")
+
+    def show_chat(self):
+        self._show(self.chat, "chat")
+
+    def show_lessons(self):
+        if self.stack.currentWidget() is self.lessons:  # erneuter Klick: zurück zur Bibliothek
+            if self.lessons.confirm_leave():
+                self.lessons.show_library()
+            self._sync_nav()
+            return
+        if self._show(self.lessons, "lessons"):
+            self.lessons.show_library()
+
+    def _update_lessons_badge(self):
+        try:
+            counts = default_store().counts()
+        except (sqlite3.Error, OSError):
+            return
+        self.sidebar.set_lessons_badge(counts["entwurf"] + counts["erneut"])
+
+    def _poll_lessons(self):
+        self._update_lessons_badge()
+        try:
+            self.lessons.poll()
+        except (sqlite3.Error, OSError):
+            pass
 
     # ---- Workflows laden / ausführen ---------------------------------
     def reload_workflows(self):
@@ -435,10 +502,14 @@ class MainWindow(QMainWindow):
         devmode.set_enabled(self.settings.developer_mode)
         self.sidebar.set_status(self.settings)
         skills.refresh(self.settings.skills_dir)  # beim Start und nach Änderungen neu einlesen
+        self.chat.settings_changed()
         self.settings_page.show_skills()
         self.reload_workflows()
 
     def closeEvent(self, event):
+        if self.stack.currentWidget() is self.lessons and not self.lessons.confirm_leave():
+            event.ignore()
+            return
         if self.stack.currentWidget() is self.editor and not self.editor.confirm_leave():
             event.ignore()
             return
@@ -447,6 +518,12 @@ class MainWindow(QMainWindow):
                 != QMessageBox.Yes:
             event.ignore()
             return
+        if self.chat.busy and QMessageBox.question(
+                self, "Agent antwortet noch", "Im Chat antwortet der Agent gerade. PAGER trotzdem beenden?") \
+                != QMessageBox.Yes:
+            event.ignore()
+            return
+        self.chat.shutdown()
         self.wizard.discard_agent_context()
         if self.run.is_running:
             answer = QMessageBox.question(

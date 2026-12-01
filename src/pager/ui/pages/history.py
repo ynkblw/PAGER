@@ -71,7 +71,6 @@ class HistoryPage(QWidget):
         root.addWidget(card, 1)
 
         actions = QHBoxLayout()
-        actions.addWidget(label("Doppelklick öffnet das Ergebnis.", "Faint"))
         actions.addStretch()
         self.folder_btn = button("📂  Ordner öffnen")
         self.folder_btn.clicked.connect(self._open_folder)
@@ -84,7 +83,8 @@ class HistoryPage(QWidget):
     def refresh(self):
         runs_dir: Path = self.runs_dir_getter()
         self.runs = list_runs(runs_dir)
-        self.subtitle.setText(f"{len(self.runs)} Läufe · gespeichert in {runs_dir}")
+        self.subtitle.setText(f"{len(self.runs)} Lauf" if len(self.runs) == 1 else f"{len(self.runs)} Läufe")
+        self.subtitle.setToolTip(f"Gespeichert in {runs_dir}")
         self.table.setRowCount(len(self.runs))
         for row, (ws, meta) in enumerate(self.runs):
             try:

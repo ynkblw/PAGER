@@ -28,6 +28,8 @@ from pager.agent.demo import DemoAgentSession
 from pager.agent.events import Connected, Failed
 from pager.agent.session import AgentSession
 from pager.config import Settings
+from pager.lessons.mcp_server import SERVER_NAME as lessons_server_name
+from pager.lessons.provision import mcp_server_entry as lessons_entry
 
 AGENTS: dict[str, str] = {
     "claude-code": "Claude Code",
@@ -170,11 +172,14 @@ def claude_logged_in(claude: str) -> tuple[bool | None, str]:
 # Start-Befehl
 
 
-def build_launch(settings: Settings) -> AgentLaunch:
+def build_launch(settings: Settings, scope: dict | None = None) -> AgentLaunch:
+    """Startbefehl des Agenten. ``scope`` (``project``, ``session``) geht an den Lessons-Server."""
     agent = settings.agent
     model = settings.agent_model.strip()
     extra = split_command(settings.agent_args)
     mcp = [s for s in settings.mcp_servers if s.get("command")]
+    if settings.lessons_enabled and not any(s.get("name") == lessons_server_name for s in mcp):
+        mcp.append(lessons_entry(scope))  # Lessons-Learned-Bibliothek, automatisch eingebunden
     if agent == "claude-code":
         adapter, _ = find_adapter(settings)
         if not adapter:
@@ -210,11 +215,11 @@ def build_launch(settings: Settings) -> AgentLaunch:
     return AgentLaunch(Path(cmd[0]).stem or "ACP-Agent", cmd + extra, {}, mcp)
 
 
-def create_session(settings: Settings, cwd: Path) -> AgentSession:
+def create_session(settings: Settings, cwd: Path, scope: dict | None = None) -> AgentSession:
     """Neue (noch nicht gestartete) Sitzung passend zum Übergabe-Modus."""
     if settings.backend == "demo":
         return DemoAgentSession(settings.permission_policy)
-    return AcpSession(build_launch(settings), cwd, settings.permission_policy)
+    return AcpSession(build_launch(settings, scope), cwd, settings.permission_policy)
 
 
 def agent_available(settings: Settings) -> bool:

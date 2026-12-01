@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractScrollArea, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy,
-    QVBoxLayout, QWidget,
+    QAbstractScrollArea, QComboBox, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QPushButton,
+    QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
 from pager.ui.motion import fade_in
@@ -56,6 +57,90 @@ def hline() -> QFrame:
     line.setFixedHeight(1)
     line.setStyleSheet("background: #E5E5EA;")
     return line
+
+
+class HelpPopup(QWidget):
+    """Ausführliche Erklärung zu einem „?“-Button: heller Kasten mit Rahmen und Schatten, schließt beim
+    Klick daneben."""
+
+    def __init__(self, text: str, title: str = "", parent: QWidget | None = None):
+        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.setAttribute(Qt.WA_TranslucentBackground)  # nur der Kasten ist sichtbar
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(14, 10, 14, 18)  # Platz für den Schatten
+        box = QFrame()
+        box.setObjectName("HelpPopup")
+        effect = QGraphicsDropShadowEffect(box)
+        effect.setBlurRadius(28)
+        effect.setOffset(0, 6)
+        effect.setColor(QColor(16, 24, 40, 60))
+        box.setGraphicsEffect(effect)
+        outer.addWidget(box)
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(18, 14, 18, 16)
+        lay.setSpacing(8)
+        if title:
+            lay.addWidget(label(title, "HelpTitle"))
+        body = label(text, "HelpText", wrap=True, rich="<" in text)
+        body.setOpenExternalLinks(True)
+        body.setFixedWidth(340)
+        lay.addWidget(body)
+
+
+class HelpButton(QToolButton):
+    """Kleines „?“ neben einer kurzen Erklärung: Ein Klick zeigt die ausführliche Fassung."""
+
+    def __init__(self, text: str, title: str = "", parent: QWidget | None = None):
+        super().__init__(parent)
+        self.help_text, self.help_title = text, title
+        self.setObjectName("HelpButton")
+        self.setText("?")
+        self.setFixedSize(18, 18)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("Mehr dazu")
+        self.setFocusPolicy(Qt.NoFocus)
+        self.clicked.connect(self.show_help)
+
+    def show_help(self) -> None:
+        popup = HelpPopup(self.help_text, self.help_title, self)
+        popup.adjustSize()
+        pos = self.mapToGlobal(QPoint(-14, self.height() - 4))  # Kasten unter dem „?“ (Schattenrand abgezogen)
+        screen = self.screen().availableGeometry() if self.screen() else None
+        if screen is not None:
+            pos.setX(min(pos.x(), screen.right() - popup.width() - 8))
+            if pos.y() + popup.height() > screen.bottom():
+                pos.setY(self.mapToGlobal(QPoint(0, 0)).y() - popup.height() + 8)
+        popup.move(pos)
+        popup.show()
+
+
+def with_help(widget: QWidget, text: str, title: str = "") -> QWidget:
+    """``widget`` mit einem „?“-Button rechts daneben (z. B. eine kurze Erklärung oder Überschrift)."""
+    box = QWidget()
+    lay = QHBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(6)
+    lay.addWidget(widget)
+    lay.addWidget(HelpButton(text, title), 0, Qt.AlignVCenter)
+    lay.addStretch()
+    return box
+
+
+def hint(text: str, help_text: str = "", title: str = "") -> QWidget:
+    """Kurze graue Erklärung, auf Wunsch mit „?“ für die ausführliche Fassung."""
+    lbl = label(text, "Faint", wrap=True)
+    if not help_text:
+        return lbl
+    lbl.setWordWrap(False)  # kurze Zeile, „?“ direkt dahinter
+    box = QWidget()
+    lay = QHBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(6)
+    lay.addWidget(lbl)
+    lay.addWidget(HelpButton(help_text, title), 0, Qt.AlignTop)
+    lay.addStretch(1)  # „?“ direkt hinter dem Text
+    return box
 
 
 class Card(QFrame):

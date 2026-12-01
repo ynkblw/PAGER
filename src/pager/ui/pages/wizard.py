@@ -17,6 +17,7 @@ from pager.agent.profiles import (
 from pager.agent.session import AgentSession
 from pager.config import Settings
 from pager.core import skills
+from pager.lessons import provision as lessons_provision
 from pager.core.prompting import render_agent_prompt, render_prompt
 from pager.core.workflow import Step, Workflow, agent_display
 from pager.core.workspace import OUTPUT_DIR, RunWorkspace
@@ -45,13 +46,16 @@ class AgentContext:
                            created=dt.datetime.now().isoformat(timespec="seconds"), status="agent",
                            backend=settings.backend, agent=settings.backend_label, title=wf.name)
         self.ws.copy_inputs(wf, answers)
-        skills.install(skills.current(), self.ws.root)  # Fehler meldet spätestens der Auftrag selbst
+        skills.install(skills.for_agent(), self.ws.root)  # Fehler meldet spätestens der Auftrag selbst
+        if lessons_provision.active(settings):
+            lessons_provision.install(self.ws.root)
         self.session: AgentSession | None = None
         self.consoles: dict[str, AgentConsole] = {}
 
     def ensure_session(self) -> AgentSession:
         if self.session is None or self.session.closed:
-            self.session = create_session(self.settings, self.ws.root)
+            self.session = create_session(self.settings, self.ws.root,
+                                          {"project": self.wf.name, "session": self.ws.root.name})
         return self.session
 
     def new_session(self) -> AgentSession:
@@ -348,18 +352,13 @@ class WizardPage(QWidget):
         body = self.card.body
         body.addWidget(label("Alles bereit?", "H1"))
         if self.wf.final_request:
-            body.addWidget(label(
-                "Prüfe deine Angaben. Danach erstellt PAGER den fertigen Prompt – Inhalte hochgeladener "
-                "Dateien werden automatisch eingebettet – und übergibt ihn an Copilot.", "Muted", wrap=True))
+            body.addWidget(label("Angaben prüfen – dann geht der Auftrag an die KI.", "Muted", wrap=True))
             meta = QHBoxLayout()
             meta.addWidget(label(f"Übergabe: {self.backend_label}", "Chip"))
             meta.addStretch()
             body.addLayout(meta)
         else:
-            body.addWidget(label(
-                "Prüfe deine Angaben. „Abschließen“ beendet den Workflow – es wird kein weiterer Auftrag "
-                "an den Agenten gesendet. Ergebnisse und Verläufe findest du danach auch im Verlauf.",
-                "Muted", wrap=True))
+            body.addWidget(label("Angaben prüfen – „Abschließen“ beendet den Workflow.", "Muted", wrap=True))
 
         for i, step in enumerate(self._steps()[:-1]):
             body.addWidget(hline())
@@ -473,9 +472,6 @@ class WizardPage(QWidget):
         console.show()
         console.attach(session, start, step.agent.auto_start)
         self.console = console
-        where = label(f"Arbeitsordner des Agenten: {self.agent_ctx.ws.root}", "Faint", wrap=True)
-        where.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        body.addWidget(where)
         QTimer.singleShot(0, console.input.setFocus)
 
     def _release_consoles(self):

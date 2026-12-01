@@ -156,6 +156,28 @@ def install(skills: list[Skill], workspace: Path) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# Mitgelieferte Skills (immer dabei, z. B. „pager-hilfe“)
+
+
+def builtin_dir() -> Path:
+    return Path(__file__).resolve().parent.parent / "resources" / "skills"
+
+
+def builtin() -> list[Skill]:
+    """Skills, die PAGER selbst mitbringt (``resources/skills``)."""
+    return discover(builtin_dir())[0]
+
+
+def for_agent() -> list[Skill]:
+    """Alles, was ein Agent-Lauf bekommt: mitgelieferte Skills und die aus dem Skill-Ordner.
+
+    Bei gleichem Ordnernamen gilt der mitgelieferte Skill (z. B. bleibt „pager-hilfe“ immer aktuell)."""
+    own = builtin()
+    names = {s.folder.lower() for s in own}
+    return own + [s for s in current() if s.folder.lower() not in names]
+
+
+# ---------------------------------------------------------------------------
 # Beim Start eingelesene Skills (Einstellungen → Skills)
 
 _found: list[Skill] = []

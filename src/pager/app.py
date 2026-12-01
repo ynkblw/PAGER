@@ -14,6 +14,10 @@ from pager.ui.widgets.common import WheelScrollsPage
 
 
 def main() -> int:
+    if "--lessons-mcp" in sys.argv[1:]:  # MCP-Server der Lessons-Bibliothek (siehe pager.lessons)
+        from pager.lessons.mcp_server import main as lessons_mcp
+
+        return lessons_mcp()
     if sys.platform == "win32":
         # Eigenes Taskleisten-Icon statt python.exe
         import ctypes

@@ -22,10 +22,35 @@ from pager.ui import devmode
 from pager.ui.motion import ToggleSwitch
 from pager.ui.theme import RESOURCES
 from pager.ui.widgets.agent_setup import AgentSetupPanel
-from pager.ui.widgets.common import Banner, Card, button, label
+from pager.ui.widgets.common import Banner, Card, HelpButton, button, hint, label, with_help
 from pager.ui.widgets.setup_assistant import SetupAssistant
 
 MODEL_SUGGESTIONS = ["", "auto"]  # weitere Modell-IDs je nach Freigabe in eurer Copilot-Policy
+
+
+MODE_HELP = (
+    "<b>Copilot Chat</b><br>PAGER kopiert den fertigen Prompt in die Zwischenablage und öffnet Copilot Chat. "
+    "Die Antwort fügst du danach wieder in PAGER ein. Funktioniert überall, wo Copilot Chat verfügbar ist.<br><br>"
+    "<b>KI-Agent über ACP</b><br>PAGER spricht über das Agent Client Protocol direkt mit einem KI-Agenten "
+    "(Claude Code, später die GitHub Copilot CLI). Antworten erscheinen live, Agent-Fenster in Workflows zeigen "
+    "den Output und erlauben direkte Nachrichten.<br><br>"
+    "<b>Copilot CLI (alt)</b><br>Einzelaufruf „copilot -p …“ ohne ACP: kein Agent-Fenster, keine Rückfragen.<br><br>"
+    "<b>Demo-Modus</b><br>Antworten und Agent-Fenster werden simuliert, es wird keine KI aufgerufen.")
+SKILLS_HELP = (
+    "Skills erweitern den KI-Agenten um eigenes Wissen und Abläufe. PAGER durchsucht den gewählten Ordner samt "
+    "Unterordnern und gibt die Skills dem Agenten bei jedem Lauf mit.<br><br>"
+    "<b>Aufbau:</b> je Skill ein Ordner mit einer <code>SKILL.md</code> – oder eine einzelne .md-Datei, die mit "
+    "einem YAML-Kopf beginnt (<code>---</code>, <code>name</code>, <code>description</code>, <code>---</code>).<br><br>"
+    "Gilt für „KI-Agent über ACP“ (Claude Code, GitHub Copilot CLI).")
+LESSONS_HELP = (
+    "Der Agent ruft bei jeder Aufgabe passende Lessons aus der Bibliothek ab und meldet deine Korrekturen als "
+    "Entwurf (Seitenleiste → Lessons Learned). Erst nach deiner Bestätigung nutzt er sie.<br><br>"
+    "PAGER bindet dafür den MCP-Server „lessons“ und den Skill „lessons-learned“ automatisch ein – unter "
+    "„MCP-Server“ ist nichts einzutragen. Gilt für „KI-Agent über ACP“ und ab der nächsten Agent-Sitzung.")
+DEV_HELP = (
+    "Blendet ein:<br>• ein Protokoll bei jedem Vorgang<br>• die Prompt-Vorschau auf der Überprüfungsseite<br>"
+    "• die ACP-Rohdaten im Agent-Fenster<br>• die Auswahl der Freigaben<br>• die Wahl des KI-Agenten im "
+    "Einrichtungsassistenten<br><br>Wird sofort übernommen.")
 
 
 class SettingsPage(QWidget):
@@ -54,8 +79,6 @@ class SettingsPage(QWidget):
         root.setSpacing(18)
 
         root.addWidget(label("Einstellungen", "H1"))
-        self.file_hint = label(f"Gespeichert in {Settings.file()}", "Faint")
-        root.addWidget(self.file_hint)
 
         # ---- Einrichtungsassistent ----------------------------------------
         hero = QFrame()
@@ -88,8 +111,7 @@ class SettingsPage(QWidget):
         titles = QVBoxLayout()
         titles.setSpacing(2)
         titles.addWidget(label("Workflows", "H2"))
-        titles.addWidget(label("Eigene Workflows anlegen und pflegen – ganz ohne YAML-Kenntnisse.",
-                               "Muted", wrap=True))
+        titles.addWidget(label("Eigene Workflows anlegen und pflegen.", "Muted", wrap=True))
         head.addLayout(titles, 1)
         new_btn = button("＋  Neuer Workflow", "primary")
         new_btn.clicked.connect(self.new_workflow)
@@ -101,8 +123,7 @@ class SettingsPage(QWidget):
         self.wf_list.itemDoubleClicked.connect(lambda _: self._emit_selected(self.edit_workflow))
         self.wf_list.itemSelectionChanged.connect(self._update_wf_buttons)
         wfc.body.addWidget(self.wf_list)
-        self.wf_empty = label("Noch keine Workflows vorhanden. Lege mit „Neuer Workflow“ den ersten an "
-                              "oder importiere eine YAML-Datei.", "Muted", wrap=True)
+        self.wf_empty = label("Noch keine eigenen Workflows.", "Muted", wrap=True)
         wfc.body.addWidget(self.wf_empty)
         row = QHBoxLayout()
         self.wf_edit = button("✎  Bearbeiten")
@@ -137,15 +158,20 @@ class SettingsPage(QWidget):
         ml.setContentsMargins(0, 0, 0, 0)
         ml.setSpacing(4)
         ml.addWidget(self.backend)
-        ml.addWidget(self.mode_hint)
+        hint_row = QHBoxLayout()
+        hint_row.setSpacing(6)
+        self.mode_hint.setWordWrap(False)
+        hint_row.addWidget(self.mode_hint)
+        hint_row.addWidget(HelpButton(MODE_HELP, "Übergabe-Modi"), 0, Qt.AlignTop)
+        hint_row.addStretch(1)
+        ml.addLayout(hint_row)
         mode_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         form.addRow("Übergabe", mode_box)
 
         self.host = QLineEdit()
         self.host.setPlaceholderText("https://<instanz>.ghe.com")
         self.host.textChanged.connect(self._update_chat_placeholder)
-        form.addRow("GHE-Adresse", self._with_hint(
-            self.host, "Adresse eurer GitHub-Enterprise-Instanz. Leer = github.com."))
+        form.addRow("GHE-Adresse", self._with_hint(self.host, "Leer = github.com"))
 
         chat_row = QWidget()
         cr = QHBoxLayout(chat_row)
@@ -156,7 +182,9 @@ class SettingsPage(QWidget):
         open_chat.clicked.connect(self._open_chat)
         cr.addWidget(open_chat)
         form.addRow("Copilot Chat", self._with_hint(
-            chat_row, "Seite, die nach dem Kopieren des Prompts geöffnet wird. Leer = <GHE-Adresse>/copilot."))
+            chat_row, "Öffnet sich nach dem Kopieren des Prompts.",
+            "Diese Seite öffnet PAGER, nachdem der Prompt in die Zwischenablage kopiert wurde. "
+            "Leer = <GHE-Adresse>/copilot."))
 
         # Copilot CLI – nur sichtbar, wenn ausgewählt
         self.cli_box = QWidget()
@@ -179,8 +207,7 @@ class SettingsPage(QWidget):
         self.model.setMinimumWidth(280)
         self._add_row(cli_form, "Modell", self.model)
         self.extra_args = QLineEdit()
-        self._add_row(cli_form, "Parameter", self._with_hint(
-            self.extra_args, "Zusätzliche Parameter für copilot, z. B. --deny-tool=shell"))
+        self._add_row(cli_form, "Parameter", self._with_hint(self.extra_args, "z. B. --deny-tool=shell"))
         self.timeout = QSpinBox()
         self.timeout.setRange(1, 240)
         self.timeout.setSuffix(" min")
@@ -206,13 +233,8 @@ class SettingsPage(QWidget):
 
         # ---- Skills -----------------------------------------------------------
         sk = Card()
-        sk.body.addWidget(label("Skills", "H2"))
-        sk.body.addWidget(label(
-            "Skills erweitern den KI-Agenten um eigenes Wissen und Abläufe. Wähle einen Ordner – PAGER sucht "
-            "darin und in allen Unterordnern nach Skills (je Skill ein Ordner mit einer SKILL.md oder eine "
-            ".md-Datei mit YAML-Kopf „name“/„description“) und stellt sie dem Agenten bei jedem Lauf zur "
-            "Verfügung. Gilt für „KI-Agent über ACP“ (Claude Code, GitHub Copilot CLI).",
-            "Muted", wrap=True))
+        sk.body.addWidget(with_help(label("Skills", "H2"), SKILLS_HELP, "Skills"))
+        sk.body.addWidget(label("Eigenes Wissen und Abläufe für den Agenten.", "Muted", wrap=True))
         form = self._form(sk)
         self.skills_dir = QLineEdit()
         self.skills_dir.setPlaceholderText("leer = keine Skills")
@@ -236,6 +258,21 @@ class SettingsPage(QWidget):
         sk.body.addLayout(row)
         root.addWidget(sk)
 
+        # ---- Lessons Learned ------------------------------------------------
+        les = Card()
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        texts = QVBoxLayout()
+        texts.setSpacing(3)
+        texts.addWidget(with_help(label("Lessons Learned", "H2"), LESSONS_HELP, "Lessons Learned"))
+        texts.addWidget(label("Der Agent lernt aus deinen Korrekturen.", "Muted", wrap=True))
+        row.addLayout(texts, 1)
+        self.lessons_switch = ToggleSwitch()
+        self.lessons_switch.setToolTip("Wird mit „Speichern“ übernommen und gilt ab der nächsten Agent-Sitzung")
+        row.addWidget(self.lessons_switch, 0, Qt.AlignVCenter)
+        les.body.addLayout(row)
+        root.addWidget(les)
+
         # ---- Ablage -----------------------------------------------------------
         store = Card()
         store.body.addWidget(label("Ablage", "H2"))
@@ -243,15 +280,16 @@ class SettingsPage(QWidget):
         self.wf_dirs = QPlainTextEdit()
         self.wf_dirs.setPlaceholderText(r"Ein Ordner pro Zeile, z. B. \\server\freigabe\PAGER")
         self.wf_dirs.setFixedHeight(80)
-        form.addRow("Geteilte Ordner", self._with_hint(
-            self.wf_dirs, "Zusätzliche Ordner mit Workflows (*.yaml), z. B. ein Netzlaufwerk des Teams."))
+        form.addRow("Geteilte Ordner", self._with_hint(self.wf_dirs, "Weitere Workflow-Ordner, z. B. ein Team-Laufwerk."))
         self.runs_dir = QLineEdit()
         self.runs_dir.setPlaceholderText(str(Settings().runs_path))
         form.addRow("Verlauf", self._with_hint(
-            self._with_browse(self.runs_dir), "Ordner für Prompts, Unterlagen und Ergebnisse der Läufe."))
+            self._with_browse(self.runs_dir), "Hier landen alle Läufe.",
+            "Je Lauf ein Ordner mit dem Prompt (AUFTRAG.md), Kopien der Unterlagen, den Ergebnissen und "
+            f"den Verläufen der Agent-Fenster.\n\nEinstellungen: {Settings.file()}"))
         self.show_examples = QCheckBox("Mitgelieferte Beispiel-Workflows anzeigen")
         self.show_examples.setToolTip(str(builtin_workflow_dir()))
-        form.addRow("Beispiele", self._with_hint(self.show_examples, "z. B. „Agent-Direktkontakt (Test)“"))
+        form.addRow("Beispiele", self.show_examples)
         root.addWidget(store)
 
         # ---- Entwicklermodus ---------------------------------------------------
@@ -260,11 +298,8 @@ class SettingsPage(QWidget):
         row.setSpacing(16)
         texts = QVBoxLayout()
         texts.setSpacing(3)
-        texts.addWidget(label("Entwicklermodus", "H2"))
-        texts.addWidget(label(
-            "Zeigt bei jedem Vorgang ein Protokoll, auf der Überprüfungsseite die Prompt-Vorschau, im "
-            "Agent-Fenster die ACP-Rohdaten sowie die Auswahl der Freigaben. Im Einrichtungsassistenten "
-            "lässt sich zusätzlich der KI-Agent wählen.", "Muted", wrap=True))
+        texts.addWidget(with_help(label("Entwicklermodus", "H2"), DEV_HELP, "Entwicklermodus"))
+        texts.addWidget(label("Technische Details einblenden.", "Muted", wrap=True))
         row.addLayout(texts, 1)
         self.dev_switch = ToggleSwitch()
         self.dev_switch.setToolTip("Wird sofort übernommen")
@@ -325,6 +360,10 @@ class SettingsPage(QWidget):
     def show_skills(self):
         """Zeigt die zuletzt eingelesenen Skills (siehe ``pager.core.skills``)."""
         self.skill_list.clear()
+        for skill in skills.builtin():  # immer dabei
+            item = QListWidgetItem(f"📘   {skill.name}      ·  mitgeliefert")
+            item.setToolTip(skill.description)
+            self.skill_list.addItem(item)
         found = skills.current()
         for skill in found:
             text = f"🧠   {skill.name}"
@@ -334,13 +373,12 @@ class SettingsPage(QWidget):
             item = QListWidgetItem(text)
             item.setToolTip(f"{skill.description}\n\n{skill.path}".strip())
             self.skill_list.addItem(item)
-        self.skill_list.setVisible(bool(found))
+        self.skill_list.setVisible(self.skill_list.count() > 0)
         notes = skills.notes()
         if found:
             info = f"{len(found)} Skill{'s' if len(found) != 1 else ''} gefunden."
         elif self.skills_dir.text().strip():
-            info = ("In diesem Ordner wurden keine Skills gefunden – erwartet wird je Skill ein Ordner mit "
-                    "SKILL.md oder eine .md-Datei, die mit einem YAML-Kopf (---, name, description, ---) beginnt.")
+            info = "Keine Skills gefunden (Aufbau siehe „?“ bei Skills)."
         else:
             info = "Kein Skill-Ordner gewählt."
         self.skill_info.setText("\n".join([info, *notes]))
@@ -386,13 +424,13 @@ class SettingsPage(QWidget):
         return form
 
     @staticmethod
-    def _with_hint(widget: QWidget, hint: str) -> QWidget:
+    def _with_hint(widget: QWidget, text: str, help_text: str = "") -> QWidget:
         box = QWidget()
         lay = QVBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         lay.addWidget(widget)
-        lay.addWidget(label(hint, "Faint", wrap=True))
+        lay.addWidget(hint(text, help_text))
         return box
 
     def _with_browse(self, edit: QLineEdit, file: bool = False, on_pick=None) -> QWidget:
@@ -433,6 +471,7 @@ class SettingsPage(QWidget):
         self.runs_dir.setText(s.runs_dir)
         self.show_examples.setChecked(s.show_examples)
         self.skills_dir.setText(s.skills_dir)
+        self.lessons_switch.setChecked(s.lessons_enabled)
         self.dev_switch.blockSignals(True)
         self.dev_switch.setChecked(s.developer_mode)
         self.dev_switch.blockSignals(False)
@@ -466,6 +505,7 @@ class SettingsPage(QWidget):
         s.runs_dir = self.runs_dir.text().strip()
         s.show_examples = self.show_examples.isChecked()
         s.skills_dir = self.skills_dir.text().strip()
+        s.lessons_enabled = self.lessons_switch.isChecked()
         return True
 
     def _apply_connection(self, s: Settings) -> None:
@@ -489,12 +529,10 @@ class SettingsPage(QWidget):
         s = self.settings
         if s.setup_done and s.backend == "acp":
             host = s.ghe_host.split("//")[-1] or "github.com"
-            self.hero_text.setText(f"Eingerichtet: {s.backend_label} über ACP · {host}. "
-                                   "Der Assistent führt erneut durch Verbindung und Test.")
+            self.hero_text.setText(f"Eingerichtet: {s.backend_label} · {host}")
             self.setup_btn.setText("Erneut einrichten …")
         else:
-            self.hero_text.setText("Verbinde PAGER in wenigen Schritten mit deinem KI-Agenten – "
-                                   "inklusive automatischem Verbindungstest.")
+            self.hero_text.setText("Mit dem KI-Agenten verbinden und testen.")
             self.setup_btn.setText("Einrichtung starten")
 
     def open_assistant(self):
@@ -525,15 +563,10 @@ class SettingsPage(QWidget):
 
     # ---- Übergabe ------------------------------------------------------
     MODE_HINTS = {
-        "chat": "PAGER kopiert den fertigen Prompt in die Zwischenablage und öffnet Copilot Chat. "
-                "Die Antwort fügst du anschließend wieder in PAGER ein. Funktioniert überall, wo der "
-                "Copilot Chat verfügbar ist.",
-        "acp": "PAGER spricht über das Agent Client Protocol (ACP) direkt mit einem KI-Agenten: heute "
-               "Claude Code, später die GitHub Copilot CLI. Antworten erscheinen live; Agent-Fenster in "
-               "Workflows zeigen den rohen Output und erlauben direkte Nachrichten.",
-        "copilot-cli": "Älterer Einzelaufruf „copilot -p …“ ohne ACP: kein Agent-Fenster, keine Rückfragen. "
-                       "Für neue Einrichtungen „KI-Agent über ACP“ verwenden.",
-        "demo": "Zum Ausprobieren: Antworten und Agent-Fenster werden simuliert, keine KI wird aufgerufen.",
+        "chat": "Prompt kopieren, in Copilot Chat einfügen, Antwort zurückholen.",
+        "acp": "PAGER arbeitet direkt mit dem KI-Agenten.",
+        "copilot-cli": "Veraltet – besser „KI-Agent über ACP“.",
+        "demo": "Simulierte Antworten, ohne KI.",
     }
 
     def _update_mode(self):
