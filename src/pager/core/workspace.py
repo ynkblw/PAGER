@@ -2,7 +2,7 @@
 
 Jeder Lauf ist nachvollziehbar abgelegt (z. B. für Rückfragen oder Audits)::
 
-    runs/2026-11-25_093000_mein-walkthrough/
+    runs/2026-11-25_093000_mein-workflow/
         AUFTRAG.md            – vollständiger Prompt (inkl. eingebetteter Dateiinhalte)
         eingaben/<frage>/…    – kopierte Unterlagen
         ergebnis.md           – Antwort von Copilot
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pager.core.prompting import INPUT_DIR, LONG_PROMPT_CHARS, Attachment, file_targets
+from pager.core.prompting import HELPER_DIR, INPUT_DIR, LONG_PROMPT_CHARS, Attachment, file_targets
 from pager.core.workflow import Workflow
 
 PROMPT_FILE = "AUFTRAG.md"
@@ -26,6 +26,36 @@ META_FILE = "meta.json"
 ANSWER_FILE = "AGENT_ANTWORT.md"  # Chat-Antwort bei Rückgabe „nur Dateien“ (nicht angezeigt)
 TRANSCRIPT_PREFIX = "agent_"  # Verläufe der Agent-Fenster: agent_<schritt>.md
 OUTPUT_DIR = "ergebnisse"  # hier legt der Agent seine Ergebnis-Dateien ab (steht im Prompt)
+
+# Was der Agent zum Arbeiten braucht, den Nutzer aber nicht interessiert -------------------------
+# nie anzeigen: Ordner für Umgebungen/Zwischenstände, Protokolle, Sicherungen, LaTeX-Hilfsdateien
+_JUNK_DIRS = {HELPER_DIR, "venv", "env", "node_modules", "site-packages", "__pycache__", "tmp", "temp",
+              "scratch", "cache"}
+_JUNK_SUFFIXES = {".pyc", ".pyo", ".log", ".tmp", ".temp", ".bak", ".swp", ".swo", ".lock", ".pid",
+                  ".aux", ".out", ".toc", ".fls", ".fdb_latexmk", ".synctex", ".nav", ".snm", ".bbl", ".blg"}
+_JUNK_NAMES = {"thumbs.db", "desktop.ini", "requirements.txt", "package.json", "package-lock.json"}
+# Skripte (z. B. make_pdf.py): nur zeigen, wenn der Agent sonst nichts angelegt hat
+_SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".js", ".mjs", ".cjs", ".ts",
+                    ".rb", ".pl", ".r", ".ipynb"}
+# Quelltext eines fertigen Dokuments (bericht.md → bericht.pdf): nur das fertige Dokument zeigen
+_FINAL_SUFFIXES = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"}
+_SOURCE_SUFFIXES = {".md", ".html", ".htm", ".tex", ".txt", ".typ", ".rst", ".csv"}
+
+
+def _is_junk(rel: Path) -> bool:
+    name = rel.name.lower()
+    return (any(p.lower() in _JUNK_DIRS for p in rel.parts[:-1])
+            or rel.suffix.lower() in _JUNK_SUFFIXES or name in _JUNK_NAMES
+            or name.startswith("~") or name.endswith("~") or name.endswith(".synctex.gz"))
+
+
+def relevant_files(files: list[Path], root: Path) -> list[Path]:
+    """Nur die für den Nutzer relevanten Dateien: ohne Hilfsdateien, Skripte und Quelltexte."""
+    files = [f for f in files if not _is_junk(f.relative_to(root))]
+    final = {f.with_suffix("") for f in files if f.suffix.lower() in _FINAL_SUFFIXES}
+    files = [f for f in files if not (f.suffix.lower() in _SOURCE_SUFFIXES and f.with_suffix("") in final)]
+    documents = [f for f in files if f.suffix.lower() not in _SCRIPT_SUFFIXES]
+    return documents or files
 
 
 def _json_default(value: Any) -> Any:
@@ -78,10 +108,12 @@ class RunWorkspace:
         return self.root / OUTPUT_DIR
 
     def result_files(self) -> list[Path]:
-        """Ergebnis-Dateien für die Anzeige: der Ergebnisordner, sonst alles, was der Agent anlegte."""
+        """Ergebnis-Dateien für die Anzeige: der Ergebnisordner, sonst alles, was der Agent anlegte –
+        jeweils nur, was für den Nutzer relevant ist (siehe :func:`relevant_files`)."""
         files = self.agent_files()
-        in_output = [f for f in files if f.relative_to(self.root).parts[0] == OUTPUT_DIR]
-        return in_output or files
+        in_output = relevant_files([f for f in files if f.relative_to(self.root).parts[0] == OUTPUT_DIR],
+                                   self.root)
+        return in_output or relevant_files(files, self.root)
 
     def import_files(self, paths: list[str]) -> list[Path]:
         """Kopiert Dateien, die der Agent außerhalb des Arbeitsordners geschrieben hat, in den

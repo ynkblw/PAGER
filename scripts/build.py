@@ -36,8 +36,9 @@ APP_ICON = RESOURCES / "app-icon.png"  # 1024 × 1024, abgerundete Ecken transpa
 MAC_ICON_SCALE = 824 / 1024
 
 
-def render_png(size: int, scale: float = 1.0) -> bytes:
-    from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, Qt
+def render_image(size: int, scale: float = 1.0):
+    """App-Icon als ``QImage`` (ARGB32) in ``size`` × ``size``, mit transparentem Rand bei ``scale`` < 1."""
+    from PySide6.QtCore import QRect, Qt
     from PySide6.QtGui import QGuiApplication, QImage, QPainter
 
     _app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
@@ -46,24 +47,55 @@ def render_png(size: int, scale: float = 1.0) -> bytes:
         raise SystemExit(f"App-Icon fehlt: {APP_ICON}")
     inner = round(size * scale)
     scaled = source.scaled(inner, inner, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-    image = QImage(size, size, QImage.Format_ARGB32)
+    image = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
     image.fill(Qt.transparent)
     painter = QPainter(image)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform)
     offset = (size - inner) // 2
     painter.drawImage(QRect(offset, offset, inner, inner), scaled)
     painter.end()
+    return image.convertToFormat(QImage.Format_ARGB32)  # nicht vormultipliziert (für .ico/.png)
+
+
+def render_png(size: int, scale: float = 1.0) -> bytes:
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+
     data = QByteArray()
     buffer = QBuffer(data)
     buffer.open(QIODevice.WriteOnly)
-    image.save(buffer, "PNG")
+    render_image(size, scale).save(buffer, "PNG")
     return bytes(data)
 
 
-def write_ico(out: Path, sizes=(16, 24, 32, 48, 64, 128, 256)) -> None:
-    """Windows-.ico mit mehreren Größen (PNG-komprimierte Einträge), damit Explorer und Taskleiste scharf bleiben."""
+def render_dib(size: int) -> bytes:
+    """Klassischer Icon-Eintrag (BITMAPINFOHEADER + 32-Bit-BGRA + AND-Maske), wie ihn Windows erwartet.
+
+    Explorer, Taskleiste und Titelleiste zeigen PNG-komprimierte Einträge unter 256 px nicht
+    überall an – kleine Größen deshalb immer als Bitmap.
+    """
     import struct
 
-    images = [render_png(s) for s in sizes]
+    image = render_image(size)
+    pixels = bytearray()
+    mask = bytearray()
+    row_bytes = ((size + 31) // 32) * 4
+    for y in reversed(range(size)):  # Bitmaps liegen zeilenweise von unten nach oben
+        line = bytes(image.constScanLine(y))[: size * 4]  # ARGB32 im Speicher: B, G, R, A
+        pixels += line
+        bits = bytearray(row_bytes)
+        for x in range(size):
+            if line[x * 4 + 3] == 0:  # ganz transparent → Maskenbit setzen
+                bits[x // 8] |= 0x80 >> (x % 8)
+        mask += bits
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, len(pixels) + len(mask), 0, 0, 0, 0)
+    return header + bytes(pixels) + bytes(mask)
+
+
+def write_ico(out: Path, sizes=(16, 20, 24, 32, 40, 48, 64, 96, 128, 256)) -> None:
+    """Windows-.ico mit mehreren Größen: bis 128 px als Bitmap, 256 px PNG-komprimiert (Standardformat)."""
+    import struct
+
+    images = [render_png(s) if s >= 256 else render_dib(s) for s in sizes]
     header = struct.pack("<HHH", 0, 1, len(sizes))
     offset = len(header) + 16 * len(sizes)
     entries = b""

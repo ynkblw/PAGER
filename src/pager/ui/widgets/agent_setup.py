@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from pager.agent import profiles as P
 from pager.agent.events import PERMISSION_POLICIES
 from pager.config import Settings
+from pager.ui import devmode
 from pager.ui.widgets.common import Banner, button, clear_layout, label
 
 AGENT_HINTS = {
@@ -160,7 +161,7 @@ class AgentSetupPanel(QWidget):
             self.policy.addItem(text, key)
         self.policy.currentIndexChanged.connect(self._on_policy)
         self.policy_hint = label("", "Faint", wrap=True)
-        self._row("Freigaben", self._stack(self.policy, self.policy_hint))
+        self.policy_row = self._row("Freigaben", self._stack(self.policy, self.policy_hint))
         self.args = QLineEdit()
         self.args.setPlaceholderText("optional, z. B. --add-dir=C:\\Projekte")
         self._row("Parameter", self.args)
@@ -199,6 +200,8 @@ class AgentSetupPanel(QWidget):
         self._row("MCP-Server", mcp_box)
         root.addLayout(form2)
         self._checks_running = False
+        # Freigaben-Auswahl nur im Entwicklermodus (Standard: alles erlauben)
+        devmode.bind(self, lambda on: form2.setRowVisible(self.policy_row, on))
 
     # ---- Aufbau-Helfer ----------------------------------------------------
     def _row(self, text: str, widget: QWidget) -> QWidget:
@@ -327,7 +330,7 @@ class AgentSetupPanel(QWidget):
             "ask": "PAGER zeigt jede Werkzeug-Anfrage des Agenten (Datei schreiben, Befehl ausführen …) zur Freigabe an.",
             "read": "Lesen, Suchen und Nachdenken laufen ohne Rückfrage, alles andere fragt PAGER nach.",
             "deny": "Der Agent darf keine Werkzeuge benutzen und antwortet nur mit Text.",
-            "allow": "Achtung: Der Agent darf ohne Rückfrage Dateien ändern und Befehle ausführen.",
+            "allow": "Standard. Der Agent darf ohne Rückfrage Dateien ändern und Befehle ausführen.",
         }
         self.policy_hint.setText(texts.get(self.policy.currentData(), ""))
 

@@ -24,7 +24,7 @@ def data_dir() -> Path:
 
 
 def user_workflow_dir() -> Path:
-    """Persönlicher Ordner für eigene Walkthroughs."""
+    """Persönlicher Ordner für eigene Workflows."""
     return config_dir() / "workflows"
 
 
@@ -37,8 +37,11 @@ BACKENDS = {
 
 
 def builtin_workflow_dir() -> Path:
-    """Mitgelieferte Beispiel-Walkthroughs (schreibgeschützt, Bearbeiten erzeugt eine Kopie)."""
+    """Mitgelieferte Beispiel-Workflows (schreibgeschützt, Bearbeiten erzeugt eine Kopie)."""
     return Path(__file__).resolve().parent / "resources" / "workflows"
+
+
+SETTINGS_SCHEMA = 2  # 2: Freigaben standardmäßig „alles erlauben“ (vorher „nachfragen“)
 
 
 @dataclass
@@ -60,15 +63,18 @@ class Settings:
     agent_command: str = ""  # Startbefehl für einen eigenen ACP-Agenten
     agent_args: str = ""  # zusätzliche Parameter für den Agenten
     agent_model: str = ""  # leer = Standard des Agenten
-    permission_policy: str = "ask"  # ask | read | deny | allow
+    permission_policy: str = "allow"  # allow | ask | read | deny (Auswahl nur im Entwicklermodus)
     mcp_servers: list[dict] = field(default_factory=list)  # [{name, command, args}] – z. B. später TIA
     skills_dir: str = ""  # Ordner mit Skills (Unterordner mit SKILL.md), leer = keine
 
-    # Walkthroughs
-    show_examples: bool = True  # mitgelieferte Beispiel-Walkthroughs anzeigen
+    # Workflows
+    show_examples: bool = True  # mitgelieferte Beispiel-Workflows anzeigen
     workflow_dirs: list[str] = field(default_factory=list)  # zusätzliche Ordner mit *.yaml
 
     # Erweitert
+    developer_mode: bool = False  # Protokolle, Prompt-Vorschau, Rohdaten und Freigaben einblenden
+    setup_done: bool = False  # Einrichtungsassistent mindestens einmal abgeschlossen
+    schema: int = SETTINGS_SCHEMA
     cli_extra_args: list[str] = field(default_factory=list)
     timeout_minutes: int = 30
     runs_dir: str = ""  # leer = Standard im Benutzerprofil
@@ -111,7 +117,14 @@ class Settings:
         except (OSError, json.JSONDecodeError):
             return cls()
         known = {f.name for f in fields(cls)}
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        settings = cls(**{k: v for k, v in raw.items() if k in known})
+        if raw.get("schema", 1) < 2:
+            # Bis 0.3: „nachfragen“ war Standard und wurde mitgespeichert. Die Auswahl gibt es jetzt nur
+            # noch im Entwicklermodus, Standard ist „alles erlauben“.
+            if settings.permission_policy == "ask":
+                settings.permission_policy = "allow"
+            settings.schema = SETTINGS_SCHEMA
+        return settings
 
     def save(self) -> None:
         path = self.file()

@@ -1,4 +1,4 @@
-"""Baut aus Walkthrough + Antworten einen vollständigen, in sich geschlossenen Prompt.
+"""Baut aus Workflow + Antworten einen vollständigen, in sich geschlossenen Prompt.
 
 Der Prompt besteht aus
 1. der gerenderten Prompt-Vorlage (Jinja2) und
@@ -19,6 +19,7 @@ from pager.core.extract import extract_text
 from pager.core.workflow import Step, Workflow, agent_display, as_list
 
 INPUT_DIR = "eingaben"
+HELPER_DIR = "hilfsdateien"  # Skripte und Zwischenstände des Agenten (nie angezeigt)
 MAX_ATTACHMENT_CHARS = 40_000  # je Datei
 LONG_PROMPT_CHARS = 100_000  # ab hier warnen (Chat-Eingaben sind begrenzt)
 
@@ -59,7 +60,8 @@ Ergebnisordner: `{folder}`
 
 1. Speichere jede fertige Ergebnisdatei (z. B. PDF, Bild, Word, Excel) direkt im Ergebnisordner.
    Ist das Ergebnis reiner Text, speichere ihn als Markdown-Datei (.md) im Ergebnisordner.
-2. Hilfsdateien (Skripte, Zwischenstände, virtuelle Umgebungen) gehören nicht in den Ergebnisordner.
+2. Hilfsdateien (Skripte wie make_pdf.py, Zwischenstände, virtuelle Umgebungen) gehören nicht in den
+   Ergebnisordner. Lege sie im Ordner `{helpers}` ab.
 3. Arbeite selbstständig bis zum Ende, ohne nachzufragen, ob du speichern sollst. Wähle den
    einfachsten Weg, der zuverlässig funktioniert.
 4. Prüfe zum Schluss, dass alle Dateien im Ergebnisordner liegen und vollständig sind.
@@ -71,14 +73,15 @@ FILES_INSTRUCTIONS = """\
 ## Dateien
 Falls du Dateien als Ergebnis erstellst (z. B. PDF, Bilder, Tabellen), speichere die fertigen Dateien
 im Ordner `{folder}`. PAGER bietet sie dem Nutzer dort zum Speichern an. Hilfsdateien wie Skripte
-gehören nicht in diesen Ordner. Fasse dein Ergebnis zusätzlich im Chat zusammen.
+gehören nicht in diesen Ordner, sondern nach `{helpers}`. Fasse dein Ergebnis zusätzlich im Chat zusammen.
 """
 
 
 def output_instructions(workflow: Workflow, folder: Path | str) -> str:
     """Fester Prompt-Teil: wohin der Agent Ergebnis-Dateien legt (bei „nur Dateien“ verbindlich)."""
     template = FILES_ONLY_INSTRUCTIONS if workflow.result_mode == "files" else FILES_INSTRUCTIONS
-    return template.format(folder=folder).rstrip()
+    helpers = Path(str(folder)).parent / HELPER_DIR  # neben dem Ergebnisordner
+    return template.format(folder=folder, helpers=helpers).rstrip()
 
 
 @dataclass
@@ -217,6 +220,20 @@ def prepare_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool
 def render_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool = True,
                   output_dir: Path | str | None = None) -> str:
     return prepare_prompt(workflow, answers, read_files, output_dir)[0]
+
+
+def completion_summary(workflow: Workflow, answers: dict[str, Any]) -> str:
+    """Abschluss ohne Auftrag an den Agenten: Angaben und Gespräche der Agent-Fenster als Markdown."""
+    ctx = build_context(workflow, answers, [])
+    parts = [f"# {workflow.name}"]
+    if len(ctx["antworten_tabelle"].splitlines()) > 2:
+        parts.append(f"## Angaben\n{ctx['antworten_tabelle']}")
+    if ctx["dateien_pfade"]:
+        parts.append(f"## Unterlagen\n{ctx['dateien_pfade']}")
+    for a in ctx["agent"].values():
+        if a["verlauf"] or a["antwort"]:
+            parts.append(f"## {a['titel']}\n{a['verlauf'] or a['antwort']}")
+    return "\n\n".join(parts) + "\n"
 
 
 def render_agent_prompt(workflow: Workflow, step: Step, answers: dict[str, Any]) -> str:

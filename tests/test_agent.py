@@ -1,4 +1,4 @@
-"""ACP-Client, Agent-Profile, Agent-Fenster im Walkthrough-Modell – gegen einen simulierten Agenten."""
+"""ACP-Client, Agent-Profile, Agent-Fenster im Workflow-Modell – gegen einen simulierten Agenten."""
 
 import json
 import queue
@@ -281,7 +281,7 @@ def test_settings_roundtrip_with_agent_fields(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Walkthrough-Modell mit Agent-Fenstern
+# Workflow-Modell mit Agent-Fenstern
 
 
 def agent_workflow(**step) -> dict:

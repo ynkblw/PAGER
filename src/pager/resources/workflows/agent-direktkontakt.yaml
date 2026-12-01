@@ -1,4 +1,4 @@
-# Mitgelieferter Beispiel-Walkthrough (schreibgeschützt – „Bearbeiten“ legt eine eigene Kopie an).
+# Mitgelieferter Beispiel-Workflow (schreibgeschützt – „Bearbeiten“ legt eine eigene Kopie an).
 # Testet die direkte Kommunikation mit dem KI-Agenten über ACP: Agent-Fenster mit rohem Output,
 # eigene Nachrichten, Werkzeug-Freigaben und Weiterverwendung der Sitzung im abschließenden Auftrag.
 id: agent-direktkontakt

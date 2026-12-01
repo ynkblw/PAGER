@@ -1,7 +1,7 @@
 """Gemeinsame Schnittstelle einer laufenden Agent-Sitzung (ACP oder Demo).
 
 Alle Methoden kehren sofort zurück; Ergebnisse kommen als Ereignisse (``pager.agent.events``) an
-die Abonnenten. So kann die Oberfläche eine Sitzung über mehrere Schritte eines Walkthroughs
+die Abonnenten. So kann die Oberfläche eine Sitzung über mehrere Schritte eines Workflows
 hinweg weiterverwenden (z. B. Agent-Fenster → abschließender Auftrag).
 """
 

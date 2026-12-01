@@ -1,4 +1,4 @@
-"""Walkthrough-Editor: Walkthroughs ohne YAML-Kenntnisse anlegen und bearbeiten."""
+"""Workflow-Editor: Workflows ohne YAML-Kenntnisse anlegen und bearbeiten."""
 
 from __future__ import annotations
 
@@ -112,16 +112,15 @@ class GeneralForm(_FormPage):
     location_changed = Signal(object)  # Path
 
     def __init__(self):
-        super().__init__("Allgemein", "Name und Aussehen des Walkthroughs auf der Startseite.")
+        super().__init__("Allgemein", "Name und Aussehen des Workflows auf der Startseite.")
         self.draft: dict = {}
-        self.is_new = True
 
         self.name = QLineEdit()
         self.name.setPlaceholderText("z. B. Lieferantenbewertung")
         _row(self.form, "Name *", self.name)
 
         self.description = QPlainTextEdit()
-        self.description.setPlaceholderText("Kurz beschreiben, wobei der Walkthrough hilft – erscheint auf der Kachel.")
+        self.description.setPlaceholderText("Kurz beschreiben, wobei der Workflow hilft – erscheint auf der Kachel.")
         self.description.setFixedHeight(76)
         _row(self.form, "Beschreibung", self.description)
 
@@ -151,9 +150,11 @@ class GeneralForm(_FormPage):
              "„Nur Dateien“: Die Antwort des Agenten im Chat wird nicht angezeigt. PAGER listet stattdessen die "
              "Dateien, die der Agent im Arbeitsordner anlegt, zum Öffnen und Speichern. Gilt für „KI-Agent über "
              "ACP“ und den Demo-Modus – bei Copilot Chat wird immer die eingefügte Antwort gezeigt.")
-        self.show_preview = QCheckBox("„Prompt-Vorschau anzeigen“ vor dem Start anbieten")
-        _row(self.form, "Ausführung", self.show_preview,
-             "Abschalten, wenn Nutzer den fertigen Prompt auf der Überprüfungsseite nicht sehen sollen.")
+        self.final_request = QCheckBox("Am Ende einen Auftrag an den Agenten senden")
+        _row(self.form, "Abschluss", self.final_request,
+             "Abschalten bei Workflows, in denen schon vorher in Agent-Fenstern mit dem Agenten gearbeitet "
+             "wird. „Abschließen“ beendet den Workflow dann ohne weiteren Auftrag – angezeigt werden die "
+             "Dateien des Agenten bzw. die Angaben und Gesprächsverläufe. Die Prompt-Vorlage wird nicht genutzt.")
 
         self.location = QComboBox()
         self.location_row = _row(self.form, "Speicherort", self.location)
@@ -185,7 +186,7 @@ class GeneralForm(_FormPage):
         self.order.valueChanged.connect(lambda v: self._set("order", v))
         self.result_mode.currentIndexChanged.connect(
             lambda: self._set("result_mode", self.result_mode.currentData()))
-        self.show_preview.toggled.connect(lambda v: self._set("show_prompt_preview", v))
+        self.final_request.toggled.connect(self._on_final_request)
         self.location.currentIndexChanged.connect(
             lambda: not self._loading and self.location_changed.emit(self.location.currentData()))
 
@@ -205,14 +206,13 @@ class GeneralForm(_FormPage):
         self.output.setText(draft.get("output_name") or "")
         self.order.setValue(int(draft.get("order") or 100))
         self.result_mode.setCurrentIndex(max(0, self.result_mode.findData(draft.get("result_mode") or "text")))
-        self.show_preview.setChecked(draft.get("show_prompt_preview", True) is not False)
+        self.final_request.setChecked(draft.get("final_request", True) is not False)
 
         self.location.clear()
         for text, path in locations:
             self.location.addItem(text, path)
         if target:
             self.location.setCurrentIndex(max(0, self.location.findData(target)))
-        self.is_new = source is None
         self.form.setRowVisible(self.location_row, source is None)
         self.form.setRowVisible(self.path_row, source is not None)
         self.path_label.setText(str(source or ""))
@@ -224,18 +224,21 @@ class GeneralForm(_FormPage):
         self.draft[key] = value
         self.changed.emit()
 
+    def _on_final_request(self, on: bool):
+        self._set("final_request", on)
+
     def _on_name(self, text: str):
         if self._loading:
             return
         old = self.draft["name"]
         self.draft["name"] = text
-        # ID folgt dem Namen, solange sie automatisch erzeugt wurde und die Datei neu ist
-        if self.is_new:
-            if A.is_auto_id(self.draft["id"], old, "-") or not self.draft["id"]:
-                self.draft["id"] = A.slugify(text, "-") or "walkthrough"
-                self._loading = True
-                self.wf_id.setText(self.draft["id"])
-                self._loading = False
+        # ID folgt dem Namen, solange sie automatisch aus dem Namen erzeugt wurde (nicht von Hand
+        # vergeben). Gespeicherte Dateien werden beim nächsten Speichern passend umbenannt.
+        if A.is_auto_id(self.draft["id"], old, "-") or not self.draft["id"]:
+            self.draft["id"] = A.slugify(text, "-") or "workflow"
+            self._loading = True
+            self.wf_id.setText(self.draft["id"])
+            self._loading = False
         self.changed.emit()
 
 
@@ -300,7 +303,8 @@ class StepForm(_FormPage):
             self.display_checks[key] = box
         self.agent_display_row = _row(self.form, "Anzeige", disp,
                                       "Welche Bestandteile das Agent-Fenster zeigt. Antworttext, Rückfragen und "
-                                      "Freigabe-Anfragen sind immer sichtbar. Tooltips erklären die Punkte.")
+                                      "Freigabe-Anfragen sind immer sichtbar, ACP-Rohdaten im Entwicklermodus. "
+                                      "Tooltips erklären die Punkte.")
         self.agent_placeholder = QLineEdit()
         self.agent_placeholder.setPlaceholderText("Nachricht an den Agenten … (Strg+Enter sendet)")
         self.agent_placeholder_row = _row(self.form, "Eingabehinweis", self.agent_placeholder)
@@ -506,7 +510,7 @@ class QuestionForm(_FormPage):
         # Live-Vorschau
         self.preview_card = Card(spacing=12, margins=22)
         head = QHBoxLayout()
-        head.addWidget(label("👁  So sieht die Frage im Walkthrough aus", "H3"), 1)
+        head.addWidget(label("👁  So sieht die Frage im Workflow aus", "H3"), 1)
         self.preview_card.body.addLayout(head)
         self.preview_host = QVBoxLayout()
         self.preview_card.body.addLayout(self.preview_host)
@@ -671,6 +675,8 @@ class PromptForm(_FormPage):
             "Baustein, um ihn an der Cursorposition einzufügen. Inhalte hochgeladener Dateien werden "
             "automatisch als „Anhänge“ ans Ende gesetzt.")
         self.draft: dict = {}
+        self.unused = Banner()
+        self.card.body.addWidget(self.unused)
         self.chips_host = QWidget()
         self.chips = FlowLayout(self.chips_host)
         self.card.body.addWidget(label("Bausteine", "H3"))
@@ -712,6 +718,9 @@ class PromptForm(_FormPage):
     def load(self, draft: dict):
         self._loading = True
         self.draft = draft
+        self.unused.show_message("warning", "" if draft.get("final_request", True) is not False else
+                                 "Dieser Workflow sendet am Ende keinen Auftrag an den Agenten (Allgemein → "
+                                 "Abschluss). Die Prompt-Vorlage wird deshalb nicht verwendet.")
         self.editor.setPlainText(draft.get("prompt") or "")
         self.editor.moveCursor(QTextCursor.End)
         clear_layout(self.chips)
@@ -763,7 +772,7 @@ class PromptForm(_FormPage):
 
 
 class OutlineTree(QTreeWidget):
-    """Gliederung des Walkthroughs. Schritte und Fragen lassen sich per Drag & Drop verschieben.
+    """Gliederung des Workflows. Schritte und Fragen lassen sich per Drag & Drop verschieben.
 
     Der Baum verschiebt selbst nichts: Er fragt ``plan_drop`` (Editor), ob und wohin das Element
     darf, und meldet den Wunsch über ``move_requested``. Der Editor ändert den Entwurf und baut den
@@ -827,6 +836,7 @@ class WorkflowEditorPage(QWidget):
         self.settings = settings
         self.draft: dict = A.new_draft()
         self.source: Path | None = None
+        self._saved_id = self.draft["id"]  # ID beim Öffnen/Speichern – Datei folgt Umbenennungen
         self.target_dir: Path = user_workflow_dir()
         self.categories: list[str] = []
         self.dirty = False
@@ -853,7 +863,7 @@ class WorkflowEditorPage(QWidget):
         head.addLayout(titles, 1)
         self.status = label("", "ChipNeutral")
         head.addWidget(self.status)
-        test = button("▶  Testen", tooltip="Walkthrough mit dem aktuellen Stand durchspielen")
+        test = button("▶  Testen", tooltip="Workflow mit dem aktuellen Stand durchspielen")
         test.clicked.connect(self._test)
         head.addWidget(test)
         self.save_btn = button("Speichern", "primary")
@@ -890,7 +900,7 @@ class WorkflowEditorPage(QWidget):
         step_menu = QMenu(add_step)
         step_menu.setToolTipsVisible(True)
         act = step_menu.addAction("📁   Schritt mit Fragen")
-        act.setToolTip("Eine Seite mit Fragen im Walkthrough")
+        act.setToolTip("Eine Seite mit Fragen im Workflow")
         act.triggered.connect(self._add_step)
         act = step_menu.addAction("💬   Agent-Fenster")
         act.setToolTip("Roher Output des KI-Agenten mit Eingabefeld – direkter Dialog mit dem Agenten")
@@ -966,6 +976,7 @@ class WorkflowEditorPage(QWidget):
     def open_new(self, draft: dict | None = None, target_dir: Path | None = None):
         self.draft = draft or A.new_draft()
         self.source = None
+        self._saved_id = self.draft["id"]
         self.target_dir = target_dir or user_workflow_dir()
         self._open()
         self.dirty = draft is not None  # Duplikat ist noch nicht gespeichert
@@ -974,6 +985,7 @@ class WorkflowEditorPage(QWidget):
     def open_file(self, path: Path):
         self.draft = A.load_draft(path)
         self.source = path
+        self._saved_id = self.draft["id"]
         self.target_dir = path.parent
         self._open()
 
@@ -1267,11 +1279,14 @@ class WorkflowEditorPage(QWidget):
         self.head_icon.setText(self.draft.get("icon") or "🤖")
         self.head_title.setText(self.draft.get("name") or "(ohne Namen)")
         where = self.source or (self.target_dir / f"{self.draft.get('id') or '…'}.yaml")
-        folder = "Meine Walkthroughs" if where.parent == user_workflow_dir() else where.parent.name
+        folder = "Meine Workflows" if where.parent == user_workflow_dir() else where.parent.name
         state = "Neu – noch nicht gespeichert" if self.source is None else "Gespeichert"
         if self.dirty and self.source is not None:
             state = "● Ungespeicherte Änderungen"
-        self.head_sub.setText(f"{state}  ·  {folder} › {where.name}")
+        name = where.name
+        if self.source is not None and self.draft.get("id") != self._saved_id and self.source.stem == self._saved_id:
+            name += f" → {self.draft.get('id') or '…'}{self.source.suffix}"  # wird beim Speichern umbenannt
+        self.head_sub.setText(f"{state}  ·  {folder} › {name}")
         self.head_sub.setToolTip(str(where))
 
     def _validate(self) -> list[str]:
@@ -1292,16 +1307,30 @@ class WorkflowEditorPage(QWidget):
             self.banner.show_message("error", "Speichern nicht möglich:\n" + "\n".join(f"• {e}" for e in errors))
             return False
         path = self.source or (self.target_dir / f"{self.draft['id']}.yaml")
+        old_file = None
+        if self.source is not None and self.draft["id"] != self._saved_id \
+                and self.source.stem == self._saved_id:
+            # Umbenannt: Datei folgt der neuen ID (sofern der Dateiname bisher der ID entsprach)
+            taken = {p.stem for p in self.source.parent.glob("*.y*ml") if p != self.source}
+            if self.draft["id"] in taken:
+                self.draft["id"] = A.unique_id(self.draft["id"], taken)
+                if self._current_key == "general":
+                    self.general.load(self.draft, self.categories, self.source, self._locations(), self.target_dir)
+            path = self.source.with_name(f"{self.draft['id']}{self.source.suffix}")
+            old_file = self.source
         if self.source is None and path.exists():
             if QMessageBox.question(self, "Datei existiert bereits",
                                     f"{path.name} gibt es schon. Überschreiben?") != QMessageBox.Yes:
                 return False
         try:
             A.save_draft(self.draft, path)
+            if old_file is not None and old_file != path:
+                old_file.unlink(missing_ok=True)
         except OSError as exc:
             self.banner.show_message("error", f"Speichern fehlgeschlagen: {exc}")
             return False
         self.source = path
+        self._saved_id = self.draft["id"]
         self.dirty = False
         self._update_header()
         self.banner.show_message("success", f"Gespeichert: {path}")
@@ -1337,7 +1366,7 @@ class WorkflowEditorPage(QWidget):
 
     # ---- Hilfen ------------------------------------------------------------
     def _locations(self) -> list[tuple[str, Path]]:
-        locs = [("Meine Walkthroughs (lokal)", user_workflow_dir())]
+        locs = [("Meine Workflows (lokal)", user_workflow_dir())]
         locs += [(f"📁 {p}", Path(p)) for p in self.settings.workflow_dirs if p.strip()]
         return locs
 

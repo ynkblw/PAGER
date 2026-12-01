@@ -1,4 +1,4 @@
-"""Startseite: Übersicht aller verfügbaren Walkthroughs."""
+"""Startseite: Übersicht aller verfügbaren Workflows."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from pager.core.workflow import Workflow, WorkflowLoadError
+from pager.ui.motion import HoverLift
 from pager.ui.theme import shadow
 from pager.ui.widgets.common import Banner, Card, button, clear_layout, label
 
@@ -29,7 +30,7 @@ class WorkflowCard(QFrame):
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumHeight(230)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
-        shadow(self, blur=18, y=2, alpha=14)
+        self._lift = HoverLift(self)  # Karte hebt sich beim Überfahren leicht an
         if wf.background:
             self.setStyleSheet(f"#WorkflowCard {{ background: {wf.background}; }}")
 
@@ -105,6 +106,12 @@ class HomePage(QWidget):
         lay.setContentsMargins(40, 36, 40, 36)
         lay.setSpacing(18)
 
+        head = QVBoxLayout()
+        head.setSpacing(2)
+        head.addWidget(label("Workflows", "H1"))
+        head.addWidget(label("Wähle einen Workflow, um zu starten.", "Muted"))
+        lay.addLayout(head)
+
         self.banner = Banner("warning")
         lay.addWidget(self.banner)
 
@@ -125,6 +132,10 @@ class HomePage(QWidget):
         else:
             self.banner.show_message("warning", "")
         self._render()
+
+    def card_for(self, wf: Workflow) -> WorkflowCard | None:
+        """Sichtbare Kachel eines Workflows (Ausgangspunkt der Öffnen-Animation)."""
+        return next((c for c in self.cards if c.wf.id == wf.id and c.isVisible()), None)
 
     def _columns(self) -> int:
         return max(1, min(3, (self.width() - 80) // self.MIN_CARD_WIDTH))
@@ -165,9 +176,9 @@ class HomePage(QWidget):
         icon = label("🧭", "H1")
         icon.setStyleSheet("font-size: 40pt;")
         card.body.addWidget(icon, 0, Qt.AlignHCenter)
-        title = label("Noch keine Walkthroughs", "H2")
+        title = label("Noch keine Workflows", "H2")
         card.body.addWidget(title, 0, Qt.AlignHCenter)
-        text = label("Ein Walkthrough ist eine Prompt-Vorlage mit Fragebogen: Er führt Schritt für Schritt "
+        text = label("Ein Workflow ist eine Prompt-Vorlage mit Fragebogen: Er führt Schritt für Schritt "
                      "durch alle Angaben und baut daraus den fertigen Prompt für Copilot. Lege deinen ersten an – der Editor hilft dir dabei – oder importiere "
                      "eine vorhandene YAML-Datei. In den Einstellungen kannst du außerdem einen "
                      "gemeinsamen Ordner (z. B. ein Netzlaufwerk) einbinden.", "Muted", wrap=True)
@@ -177,7 +188,7 @@ class HomePage(QWidget):
         row.addStretch()
         imp = button("Importieren …")
         imp.clicked.connect(self.import_requested)
-        create = button("＋  Ersten Walkthrough anlegen", "primary")
+        create = button("＋  Ersten Workflow anlegen", "primary")
         create.clicked.connect(self.create_requested)
         row.addWidget(imp)
         row.addWidget(create)

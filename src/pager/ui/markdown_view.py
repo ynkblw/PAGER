@@ -9,7 +9,7 @@ from pager.ui.theme import C
 CSS = f"""
 body {{ color: {C['text']}; }}
 h1 {{ font-size: 19pt; font-weight: 700; margin: 4px 0 10px 0; }}
-h2 {{ font-size: 14pt; font-weight: 650; color: #22355E; margin: 22px 0 8px 0; }}
+h2 {{ font-size: 14pt; font-weight: 650; color: #1D1D1F; margin: 22px 0 8px 0; }}
 h3 {{ font-size: 11.5pt; font-weight: 650; margin: 16px 0 6px 0; }}
 p, li {{ line-height: 145%; }}
 table {{ border-collapse: collapse; margin: 6px 0 12px 0; }}

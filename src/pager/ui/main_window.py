@@ -6,10 +6,10 @@ import datetime as dt
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QVBoxLayout, QWidget,
 )
 
 from pager import __version__
@@ -26,77 +26,119 @@ from pager.ui.pages.home import HomePage
 from pager.ui.pages.run import RunPage
 from pager.ui.pages.settings import SettingsPage
 from pager.ui.pages.wizard import WizardPage
-from pager.ui.theme import app_icon, brand_logo
+from pager.ui import devmode
+from pager.ui.motion import AnimatedStack, Pill
+from pager.ui.theme import C, app_icon, brand_logo
 from pager.ui.widgets.common import label
 
 
 class Sidebar(QFrame):
+    """Seitenleiste: ATLAS-AI-Schriftzug, Navigation, unten Einstellungen und Verbindungsstatus."""
+
     def __init__(self):
         super().__init__()
         self.setObjectName("Sidebar")
-        self.setFixedWidth(236)
+        self.setFixedWidth(232)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 26, 16, 18)
-        lay.setSpacing(4)
+        lay.setContentsMargins(14, 30, 14, 16)
+        lay.setSpacing(3)
+
+        self.pill = Pill(self)  # gleitende Hervorhebung hinter dem gewählten Eintrag
 
         logo = QLabel()
         logo.setObjectName("Logo")
         logo.setAlignment(Qt.AlignCenter)
-        logo.setPixmap(brand_logo(168, self.devicePixelRatioF()))
-        logo.setToolTip("PAGER")
+        logo.setPixmap(brand_logo(150, self.devicePixelRatioF()))
+        logo.setToolTip(f"PAGER {__version__}")
         lay.addWidget(logo)
-        lay.addSpacing(18)
+        lay.addSpacing(30)
 
         self.group = QButtonGroup(self)
         self.buttons: dict[str, QPushButton] = {}
-        for key, text in (("home", "🧭   Start"), ("history", "🕘   Verlauf"), ("settings", "⚙️   Einstellungen")):
+
+        def nav(key: str, text: str) -> QPushButton:
             btn = QPushButton(text)
             btn.setObjectName("NavButton")
             btn.setCheckable(True)
             btn.setCursor(Qt.PointingHandCursor)
+            btn.toggled.connect(lambda on, b=btn: on and self._follow(b))
             self.group.addButton(btn)
             self.buttons[key] = btn
-            lay.addWidget(btn)
+            return btn
+
+        lay.addWidget(nav("home", "🧭   Start"))
+        lay.addWidget(nav("history", "🕘   Verlauf"))
         lay.addStretch()
+        lay.addWidget(nav("settings", "⚙️   Einstellungen"))
+        lay.addSpacing(10)
 
         box = QFrame()
         box.setObjectName("StatusBox")
         b = QVBoxLayout(box)
         b.setContentsMargins(12, 10, 12, 10)
         b.setSpacing(2)
+        head = QHBoxLayout()
+        head.setSpacing(7)
+        self.status_dot = label("●")
         self.status_title = label("", "StatusTitle")
+        head.addWidget(self.status_dot)
+        head.addWidget(self.status_title, 1)
+        b.addLayout(head)
         self.status_text = label("", "StatusText", wrap=True)
-        b.addWidget(self.status_title)
         b.addWidget(self.status_text)
+        self.dev_badge = label("ENTWICKLERMODUS", "DevBadge")
+        self.dev_badge.setToolTip("Protokolle, Prompt-Vorschau und Rohdaten sind eingeblendet "
+                                  "(Einstellungen → Entwicklermodus).")
+        b.addSpacing(4)
+        b.addWidget(self.dev_badge, 0, Qt.AlignLeft)
         lay.addWidget(box)
         lay.addSpacing(8)
-        lay.addWidget(label(f"Version {__version__}", "LogoSub"))
+        version = label(f"PAGER {__version__}", "LogoSub")
+        version.setAlignment(Qt.AlignCenter)
+        lay.addWidget(version)
+        devmode.bind(self, self.dev_badge.setVisible)
+
+    def _follow(self, btn: QPushButton, animated: bool = True) -> None:
+        self.pill.move_to(btn.geometry(), animated)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if btn := self.group.checkedButton():
+            QTimer.singleShot(0, lambda: self._follow(btn, animated=False))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if btn := self.group.checkedButton():
+            QTimer.singleShot(0, lambda: self._follow(btn, animated=False))
 
     def set_status(self, settings: Settings):
+        color = C["success"]
         if settings.backend == "chat":
-            self.status_title.setText("● Copilot Chat")
+            self.status_title.setText("Copilot Chat")
             host = settings.resolved_chat_url.split("//")[-1].split("/")[0]
             self.status_text.setText(f"Übergabe per Zwischenablage · {host}")
-            self.status_title.setStyleSheet("color: #7CF2C4;")
         elif settings.backend == "acp":
-            self.status_title.setText(f"● {settings.backend_label} · ACP")
-            policy = PERMISSION_POLICIES.get(settings.permission_policy, "")
-            self.status_text.setText(f"KI-Agent · Freigaben: {policy}")
-            self.status_title.setStyleSheet("color: #7CF2C4;")
+            self.status_title.setText(f"{settings.backend_label} · ACP")
+            host = (settings.ghe_host.split("//")[-1] or "github.com") if settings.agent == "copilot" else ""
+            text = "KI-Agent verbunden über ACP" + (f" · {host}" if host else "")
+            if settings.developer_mode:
+                text += f"\nFreigaben: {PERMISSION_POLICIES.get(settings.permission_policy, '')}"
+            self.status_text.setText(text)
         elif settings.backend == "demo":
-            self.status_title.setText("● Demo-Modus")
+            self.status_title.setText("Demo-Modus")
             self.status_text.setText("Antworten werden simuliert.")
-            self.status_title.setStyleSheet("color: #F6C453;")
+            color = "#F5A623"
         else:
-            self.status_title.setText("● Copilot CLI")
+            self.status_title.setText("Copilot CLI")
             self.status_text.setText(settings.ghe_host or "github.com")
-            self.status_title.setStyleSheet("color: #7CF2C4;")
+        self.status_dot.setStyleSheet(f"color: {color}; font-size: 10pt;")
 
 
 class MainWindow(QMainWindow):
     def __init__(self, settings: Settings):
         super().__init__()
         self.settings = settings
+        devmode.set_enabled(settings.developer_mode)  # vor dem Aufbau der Seiten
         self.workflows: dict[str, Workflow] = {}
         self._editor_origin: tuple[QWidget, str] | None = None
         self._wizard_from_editor = False
@@ -114,7 +156,7 @@ class MainWindow(QMainWindow):
 
         self.sidebar = Sidebar()
         row.addWidget(self.sidebar)
-        self.stack = QStackedWidget()
+        self.stack = AnimatedStack()
         row.addWidget(self.stack, 1)
 
         self.home = HomePage()
@@ -152,7 +194,7 @@ class MainWindow(QMainWindow):
         self.handoff.later.connect(self.show_home)
         self.settings_page.saved.connect(self._on_settings_saved)
 
-        # Walkthrough-Verwaltung
+        # Workflow-Verwaltung
         self.settings_page.new_workflow.connect(self.new_workflow)
         self.settings_page.edit_workflow.connect(self.edit_workflow)
         self.settings_page.duplicate_workflow.connect(self.duplicate_workflow)
@@ -166,7 +208,7 @@ class MainWindow(QMainWindow):
         self.show_home()
 
     # ---- Navigation ----------------------------------------------------
-    def _show(self, page: QWidget, nav_key: str) -> bool:
+    def _show(self, page: QWidget, nav_key: str, zoom_from: QWidget | None = None) -> bool:
         current = self.stack.currentWidget()
         if current is self.editor and page is not self.editor and page is not self.wizard:
             if not self.editor.confirm_leave():
@@ -180,7 +222,10 @@ class MainWindow(QMainWindow):
                 self._sync_nav()
                 return False
             self.wizard.discard_agent_context()
-        self.stack.setCurrentWidget(page)
+        if zoom_from is not None:
+            self.stack.zoom_from(page, zoom_from)  # Kachel wächst auf die volle Größe
+        else:
+            self.stack.setCurrentWidget(page)
         self.sidebar.buttons[nav_key].setChecked(True)
         self._nav_key = nav_key
         return True
@@ -190,7 +235,7 @@ class MainWindow(QMainWindow):
 
     def show_home(self):
         if self._show(self.home, "home"):
-            self.reload_workflows()  # neue Walkthroughs aus geteilten Ordnern sofort sichtbar
+            self.reload_workflows()  # neue Workflows aus geteilten Ordnern sofort sichtbar
 
     def show_history(self):
         if self._show(self.history, "history"):
@@ -199,7 +244,7 @@ class MainWindow(QMainWindow):
     def show_settings(self):
         self._show(self.settings_page, "settings")
 
-    # ---- Walkthroughs laden / ausführen ---------------------------------
+    # ---- Workflows laden / ausführen ---------------------------------
     def reload_workflows(self):
         workflows, errors = load_workflows(self.settings.workflow_paths)
         self.workflows = {w.id: w for w in workflows}
@@ -210,8 +255,9 @@ class MainWindow(QMainWindow):
     def start_workflow(self, wf: Workflow, answers: dict | None = None):
         self._wizard_from_editor = False
         self.wizard.backend_label = self.settings.backend_label
+        tile = self.home.card_for(wf) if self.stack.currentWidget() is self.home else None
         self.wizard.start(wf, answers)
-        self._show(self.wizard, "home")
+        self._show(self.wizard, "home", zoom_from=tile)
 
     def _wizard_back(self):
         if self._wizard_from_editor:
@@ -223,6 +269,10 @@ class MainWindow(QMainWindow):
     def launch(self, wf: Workflow, answers: dict):
         self._wizard_from_editor = False
         ctx = self.wizard.take_agent_context()
+        if not wf.final_request:  # Workflow ohne abschließenden Auftrag: nur Ergebnisse zeigen
+            self.run.complete_without_request(wf, answers, ctx)
+            self._show(self.run, "home")
+            return
         if self.settings.backend == "chat":
             if ctx:
                 ctx.close()
@@ -265,7 +315,7 @@ class MainWindow(QMainWindow):
         self.run.show_existing(ws, wf, meta)
         self._show(self.run, "history")
 
-    # ---- Walkthrough-Editor ------------------------------------------------
+    # ---- Workflow-Editor ------------------------------------------------
     def _open_editor(self):
         origin = self.stack.currentWidget()
         if origin is not self.editor:
@@ -293,7 +343,7 @@ class MainWindow(QMainWindow):
             return
         if self._is_builtin(wf):
             QMessageBox.information(
-                self, "Beispiel-Walkthrough",
+                self, "Beispiel-Workflow",
                 f"„{wf.name}“ wird mit PAGER mitgeliefert und kann nicht direkt geändert werden.\n\n"
                 "Es wird eine eigene Kopie zum Bearbeiten angelegt.")
             self.duplicate_workflow(wf, target_dir=user_workflow_dir())
@@ -319,12 +369,12 @@ class MainWindow(QMainWindow):
     def delete_workflow(self, wf: Workflow):
         if self._is_builtin(wf):
             QMessageBox.information(
-                self, "Beispiel-Walkthrough",
+                self, "Beispiel-Workflow",
                 "Mitgelieferte Beispiele lassen sich nicht löschen. Unter Einstellungen → Ablage kannst du "
                 "sie ausblenden.")
             return
         answer = QMessageBox.question(
-            self, "Walkthrough löschen",
+            self, "Workflow löschen",
             f"„{wf.name}“ endgültig löschen?\n\nDatei: {wf.source}\n\nBisherige Läufe im Verlauf bleiben erhalten.")
         if answer != QMessageBox.Yes:
             return
@@ -336,17 +386,17 @@ class MainWindow(QMainWindow):
         self.reload_workflows()
 
     def import_workflow(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Walkthrough importieren", "", "Walkthrough (*.yaml *.yml)")
+        path, _ = QFileDialog.getOpenFileName(self, "Workflow importieren", "", "Workflow (*.yaml *.yml)")
         if not path:
             return
         try:
             wf = load_workflow(Path(path))
         except WorkflowLoadError as exc:
-            QMessageBox.warning(self, "Import fehlgeschlagen", f"Die Datei ist kein gültiger Walkthrough:\n\n{exc.message}")
+            QMessageBox.warning(self, "Import fehlgeschlagen", f"Die Datei ist kein gültiger Workflow:\n\n{exc.message}")
             return
         target = user_workflow_dir() / f"{wf.id}.yaml"
         if target.exists() and QMessageBox.question(
-                self, "Überschreiben?", f"Ein Walkthrough mit der ID „{wf.id}“ existiert bereits. Ersetzen?") \
+                self, "Überschreiben?", f"Ein Workflow mit der ID „{wf.id}“ existiert bereits. Ersetzen?") \
                 != QMessageBox.Yes:
             return
         shutil.copyfile(path, target)
@@ -365,6 +415,7 @@ class MainWindow(QMainWindow):
             btn.setEnabled(not running)
 
     def _on_settings_saved(self):
+        devmode.set_enabled(self.settings.developer_mode)
         self.sidebar.set_status(self.settings)
         skills.refresh(self.settings.skills_dir)  # beim Start und nach Änderungen neu einlesen
         self.settings_page.show_skills()

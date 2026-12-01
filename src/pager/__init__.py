@@ -1,4 +1,4 @@
-"""PAGER – geführte Prompt-Walkthroughs für GitHub Copilot."""
+"""PAGER – geführte Prompt-Workflows für GitHub Copilot."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 APP_NAME = "PAGER"

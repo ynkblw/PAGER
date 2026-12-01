@@ -27,7 +27,7 @@ class QuestionField(QWidget):
         lay.setSpacing(6)
 
         title = label(
-            f"{question.label}" + (' <span style="color:#D14343">*</span>' if question.required else ""),
+            f"{question.label}" + (' <span style="color:#D93025">*</span>' if question.required else ""),
             "H3", wrap=True, rich=True,
         )
         lay.addWidget(title)

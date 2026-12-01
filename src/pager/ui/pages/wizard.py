@@ -1,4 +1,4 @@
-"""Walkthrough: führt Schritt für Schritt durch die Fragen eines Workflows."""
+"""Workflow: führt Schritt für Schritt durch die Fragen eines Workflows."""
 
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ from pager.core import skills
 from pager.core.prompting import render_agent_prompt, render_prompt
 from pager.core.workflow import Step, Workflow, agent_display
 from pager.core.workspace import OUTPUT_DIR, RunWorkspace
+from pager.ui import devmode
+from pager.ui.motion import Transition
 from pager.ui.widgets.agent_console import AgentConsole
 from pager.ui.widgets.common import Banner, Card, button, clear_layout, hline, label
 from pager.ui.widgets.fields import QuestionField, create_field
@@ -29,7 +31,7 @@ REVIEW_TITLE = "Überprüfen & starten"
 
 
 class AgentContext:
-    """Arbeitsordner und Agent-Sitzung eines Walkthrough-Laufs mit Agent-Fenstern.
+    """Arbeitsordner und Agent-Sitzung eines Workflow-Laufs mit Agent-Fenstern.
 
     Wird beim ersten Agent-Fenster angelegt. Beim Start des abschließenden Auftrags übernimmt die
     Ausführungsseite Ordner und Sitzung, sodass der Agent das bisherige Gespräch kennt.
@@ -68,7 +70,7 @@ class AgentContext:
                 self.ws.write_transcript(step_id, console.transcript.markdown())
 
     def close(self, abandoned: bool = False) -> None:
-        """Beendet die Sitzung. ``abandoned``: Walkthrough wurde ohne Auftrag verlassen."""
+        """Beendet die Sitzung. ``abandoned``: Workflow wurde ohne Auftrag verlassen."""
         for console in self.consoles.values():
             console.detach()
         self.save_transcripts()
@@ -154,6 +156,7 @@ class WizardPage(QWidget):
         self.scroll.setWidget(host)
         body.addWidget(self.scroll, 1)
         root.addLayout(body, 1)
+        self._transition = Transition(self.scroll)
 
         # Fußzeile
         foot = QHBoxLayout()
@@ -182,16 +185,20 @@ class WizardPage(QWidget):
         self.index = 0
         # Beim Bearbeiten eines früheren Laufs sind alle Schritte direkt anspringbar
         self.max_reached = len(self._steps()) - 1 if answers else 0
-        self._show(self.max_reached if answers else 0)
+        self._show(self.max_reached if answers else 0, animate=False)
 
     def _steps(self) -> list[Step | None]:
         """Sichtbare Schritte + ``None`` als abschließender Überprüfungsschritt."""
         return [*self.wf.visible_steps(self.answers), None]
 
     # ---- Navigation ----------------------------------------------------
-    def _show(self, index: int):
+    def _show(self, index: int, animate: bool = True):
         steps = self._steps()
-        self.index = max(0, min(index, len(steps) - 1))
+        old = self.index
+        index = max(0, min(index, len(steps) - 1))
+        if animate and index != old:
+            self._transition.capture()  # alte Ansicht festhalten, gleitet nach dem Umbau hinaus
+        self.index = index
         self.max_reached = max(self.max_reached, self.index)
         step = steps[self.index]
 
@@ -216,9 +223,14 @@ class WizardPage(QWidget):
         self.back_btn.setEnabled(self.index > 0)
         self.next_btn.setText(self._launch_text() if last else "Weiter  →")
         self.hint.setText("" if last or (step and step.is_agent) else "Pflichtfelder sind mit * markiert.")
+        self.scroll.verticalScrollBar().setValue(0)
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(0))
+        if animate and index != old:
+            self._transition.play(dx=40 if index > old else -40, dy=0)
 
     def _launch_text(self) -> str:
+        if not self.wf.final_request:
+            return "✓  Abschließen"
         if self.backend_label == "Copilot Chat":
             return "📋  Prompt erstellen"
         return f"▶  An {self.backend_label} senden" if self.settings.backend == "acp" else "▶  An Copilot senden"
@@ -239,7 +251,7 @@ class WizardPage(QWidget):
 
     def _leave(self):
         if self.agent_ctx and self.agent_ctx.busy and QMessageBox.question(
-                self, "Agent arbeitet noch", "Der Agent antwortet gerade. Abbrechen und den Walkthrough verlassen?") \
+                self, "Agent arbeitet noch", "Der Agent antwortet gerade. Abbrechen und den Workflow verlassen?") \
                 != QMessageBox.Yes:
             return
         self.discard_agent_context()
@@ -335,14 +347,19 @@ class WizardPage(QWidget):
     def _build_review(self):
         body = self.card.body
         body.addWidget(label("Alles bereit?", "H1"))
-        body.addWidget(label(
-            "Prüfe deine Angaben. Danach erstellt PAGER den fertigen Prompt – Inhalte hochgeladener "
-            "Dateien werden automatisch eingebettet – und übergibt ihn an Copilot.", "Muted", wrap=True))
-
-        meta = QHBoxLayout()
-        meta.addWidget(label(f"Übergabe: {self.backend_label}", "Chip"))
-        meta.addStretch()
-        body.addLayout(meta)
+        if self.wf.final_request:
+            body.addWidget(label(
+                "Prüfe deine Angaben. Danach erstellt PAGER den fertigen Prompt – Inhalte hochgeladener "
+                "Dateien werden automatisch eingebettet – und übergibt ihn an Copilot.", "Muted", wrap=True))
+            meta = QHBoxLayout()
+            meta.addWidget(label(f"Übergabe: {self.backend_label}", "Chip"))
+            meta.addStretch()
+            body.addLayout(meta)
+        else:
+            body.addWidget(label(
+                "Prüfe deine Angaben. „Abschließen“ beendet den Workflow – es wird kein weiterer Auftrag "
+                "an den Agenten gesendet. Ergebnisse und Verläufe findest du danach auch im Verlauf.",
+                "Muted", wrap=True))
 
         for i, step in enumerate(self._steps()[:-1]):
             body.addWidget(hline())
@@ -374,11 +391,12 @@ class WizardPage(QWidget):
             grid.setColumnMinimumWidth(0, 240)
             body.addLayout(grid)
 
-        if not self.wf.show_prompt_preview:
+        if not devmode.enabled() or not self.wf.final_request:  # Prompt-Vorschau nur im Entwicklermodus
             body.addStretch()
             return
         body.addWidget(hline())
         toggle = button("▸  Prompt-Vorschau anzeigen", "link")
+        toggle.setToolTip("Entwicklermodus: so wird der Prompt an den Agenten übergeben")
         preview = QPlainTextEdit()
         preview.setReadOnly(True)
         preview.setMinimumHeight(260)

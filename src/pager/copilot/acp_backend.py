@@ -1,6 +1,6 @@
 """Backend „KI-Agent über ACP“: sendet den fertigen Auftrag an Claude Code / Copilot CLI per ACP.
 
-Gab es im Walkthrough bereits ein Agent-Fenster, wird dessen Sitzung weiterverwendet. Der Agent
+Gab es im Workflow bereits ein Agent-Fenster, wird dessen Sitzung weiterverwendet. Der Agent
 kennt dann das bisherige Gespräch. Sonst startet das Backend eine eigene Sitzung im Arbeitsordner
 des Laufs und beendet sie danach wieder.
 """
@@ -12,8 +12,8 @@ import time
 from collections.abc import Callable, Iterator
 
 from pager.agent.events import (
-    AgentEvent, Closed, Connected, Failed, PermissionRequest, QuestionRequest, TextChunk, ToolCall,
-    TurnEnded, TurnFailed,
+    AgentEvent, AutoDecision, Closed, Connected, Failed, PermissionRequest, Plan, QuestionRequest, Status,
+    TextChunk, ToolCall, TurnEnded, TurnFailed,
 )
 from pager.agent.profiles import AgentSetupError, build_launch, create_session, run_checks
 from pager.agent.session import AgentSession
@@ -79,11 +79,19 @@ class AgentRunHandle(RunHandle):
                 raise RunCancelled()
             while self.session.busy:  # z. B. Agent-Fenster antwortet noch
                 self._next(deadline)
+            self.log(f"Auftrag gesendet ({len(self.prompt):,} Zeichen)".replace(",", "."))
             self.session.prompt(self.prompt)
             while True:
                 event = self._next(deadline)
                 if isinstance(event, TextChunk) and event.role == "agent":
                     yield event.text
+                elif isinstance(event, Status):
+                    self.log(event.text)
+                elif isinstance(event, AutoDecision):
+                    self.log(f"{'Automatisch erlaubt' if event.allowed else 'Automatisch abgelehnt'}: {event.title}")
+                elif isinstance(event, Plan):
+                    done = sum(1 for e in event.entries if e.get("status") == "completed")
+                    self.log(f"Plan aktualisiert: {done}/{len(event.entries)} erledigt")
                 elif isinstance(event, ToolCall):
                     if event.kind:
                         self._kinds[event.tool_call_id] = event.kind
@@ -92,6 +100,8 @@ class AgentRunHandle(RunHandle):
                     if self.activity_handler:
                         self.activity_handler(event)
                 elif isinstance(event, (PermissionRequest, QuestionRequest)):
+                    self.log(("Freigabe angefragt: " + event.title) if isinstance(event, PermissionRequest)
+                             else ("Rückfrage: " + event.message))
                     if self.permission_handler:
                         self.permission_handler(event)  # Oberfläche zeigt Freigabe bzw. Rückfrage
                     elif isinstance(event, QuestionRequest):
@@ -99,6 +109,7 @@ class AgentRunHandle(RunHandle):
                     else:
                         event.reject()
                 elif isinstance(event, TurnEnded):
+                    self.log(f"Antwort beendet ({event.stop_reason or 'end_turn'})")
                     if event.stop_reason == "cancelled" or self._cancelled:
                         raise RunCancelled()
                     if event.stop_reason == "refusal":
@@ -120,7 +131,10 @@ class AgentRunHandle(RunHandle):
     def _wait_connected(self, deadline: float) -> None:
         while True:
             event = self._next(deadline)
+            if isinstance(event, Status):
+                self.log(event.text)
             if isinstance(event, Connected):
+                self.log(f"Verbunden: {event.agent_name} {event.agent_version}".strip())
                 return
             if isinstance(event, Failed):
                 raise BackendError(event.message)

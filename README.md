@@ -9,7 +9,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt%206)-41CD52?logo=qt&logoColor=white)
 ![Plattform](https://img.shields.io/badge/Plattform-Windows%20%7C%20macOS-0078D4)
-![Version](https://img.shields.io/badge/Version-0.3-orange)
+![Version](https://img.shields.io/badge/Version-0.4-orange)
 ![Tests](https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white)
 
 </div>
@@ -30,15 +30,15 @@ Text (PDF/Markdown-Export) oder als Dateien, die der Agent erstellt hat.
 <details>
 <summary><b>Screenshots</b></summary>
 
-| Startseite | Walkthrough | Übergabe an Copilot Chat | Ergebnis |
+| Startseite | Workflow | Übergabe an Copilot Chat | Ergebnis |
 |---|---|---|---|
-| <img src="docs/01-startseite.png" alt="Startseite"> | <img src="docs/02-walkthrough.png" alt="Walkthrough"> | <img src="docs/03-uebergabe.png" alt="Übergabe"> | <img src="docs/04-ergebnis.png" alt="Ergebnis"> |
+| <img src="docs/01-startseite.png" alt="Startseite"> | <img src="docs/02-workflow.png" alt="Workflow"> | <img src="docs/03-uebergabe.png" alt="Übergabe"> | <img src="docs/04-ergebnis.png" alt="Ergebnis"> |
 | **Editor: Frage** | **Editor: Bedingung** | **Editor: Prompt-Vorlage** | **Einstellungen** |
 | <img src="docs/05-editor-frage.png" alt="Editor Frage"> | <img src="docs/06-editor-bedingung.png" alt="Editor Bedingung"> | <img src="docs/07-editor-prompt.png" alt="Editor Prompt"> | <img src="docs/08-einstellungen.png" alt="Einstellungen"> |
 </details>
 
 **Inhalt:** [Installation](#installation) · [Einrichtung](#einrichtung) ·
-[Walkthroughs erstellen](#walkthroughs-erstellen) · [Agent-Fenster](#agent-fenster) ·
+[Workflows erstellen](#workflows-erstellen) · [Agent-Fenster](#agent-fenster) ·
 [Daten & Ablage](#daten--ablage) · [Entwicklung](#entwicklung) · [FAQ](#faq)
 
 ## Installation
@@ -67,6 +67,29 @@ uv sync && uv run pager
 Alles Weitere geschieht in PAGER unter **Einstellungen**. Die Einstellungen werden nur lokal
 gespeichert (siehe [Daten & Ablage](#daten--ablage)).
 
+### Schnellstart: Einrichtungsassistent
+
+**Einstellungen → PAGER einrichten → Einrichtung starten** führt in wenigen Schritten zur fertigen
+Verbindung über ACP:
+
+1. **KI-Agent wählen** – Claude Code oder GitHub Copilot CLI (nur im Entwicklermodus; sonst wird die
+   GitHub Copilot CLI eingerichtet).
+2. **GHE-Adresse** eingeben (leer = github.com).
+3. **Automatischer Test:** PAGER prüft Installation und Anmeldung und öffnet testweise eine Sitzung.
+
+Fehlt noch etwas (Installation, Anmeldung), helfen die Knöpfe unter *Verbindung zur KI*. Alle
+weiteren Optionen stehen in den Einstellungen, nicht im Assistenten.
+
+### Entwicklermodus
+
+**Einstellungen → Entwicklermodus** (Schalter, gilt sofort). Blendet ein:
+
+- ein **Protokoll** bei jedem Vorgang (Lauf, Übergabe an Copilot Chat): Prompt-Größe, Anhänge,
+  Verbindung, Arbeitsschritte und Freigaben des Agenten, Dauer – mit **Kopieren**,
+- die **Prompt-Vorschau** vor dem Start und bei der Übergabe,
+- die **ACP-Rohdaten** im Agent-Fenster,
+- die Auswahl der **Freigaben** und im Assistenten die Wahl des KI-Agenten.
+
 ### 1. Übergabe-Modus wählen
 
 **Einstellungen → Verbindung zur KI → Übergabe**
@@ -78,7 +101,7 @@ gespeichert (siehe [Daten & Ablage](#daten--ablage)).
 | **Copilot CLI – Einzelaufruf** *(alt)* | `copilot -p …` im Arbeitsordner, ohne Rückfragen | GitHub Copilot CLI |
 | **Demo** | Antworten und Agent-Fenster werden simuliert | – |
 
-> **Zum Ausprobieren:** Modus **Demo** wählen und den mitgelieferten Walkthrough
+> **Zum Ausprobieren:** Modus **Demo** wählen und den mitgelieferten Workflow
 > **„Agent-Direktkontakt (Test)“** starten. Dort simuliert `/werkzeug` eine Freigabe, `/frage`
 > eine Rückfrage.
 
@@ -112,14 +135,14 @@ Ordner von node, npx, claude und copilot.
    **Installieren …** und **Anmelden …** öffnen ein Terminal mit dem passenden Befehl.
 3. **Verbindung testen:** öffnet eine ACP-Sitzung und schließt sie wieder, ohne Nachricht an die KI.
    Angezeigt werden Agent, Version, Modi und Modelle.
-4. **Freigaben festlegen** für Werkzeugaufrufe des Agenten:
+4. **Freigaben** für Werkzeugaufrufe des Agenten (nur im Entwicklermodus sichtbar):
 
    | Regel | Verhalten |
    |---|---|
-   | Jedes Mal nachfragen *(Standard)* | jede Anfrage erscheint in PAGER mit den Optionen des Agenten |
+   | Alles erlauben *(Standard)* | keine Rückfragen, der Agent arbeitet selbstständig |
+   | Jedes Mal nachfragen | jede Anfrage erscheint in PAGER mit den Optionen des Agenten |
    | Lesen automatisch erlauben | Lesen, Suchen, Nachdenken ohne Rückfrage, sonst nachfragen |
    | Alle Werkzeuge ablehnen | nur Textantworten, **keine Dateien** |
-   | Alles automatisch erlauben | keine Rückfragen (Vorsicht) |
 
 5. **Optional:** Modell, zusätzliche Parameter, Zeitlimit und **MCP-Server** (werden jeder Sitzung
    mitgegeben, z. B. später der TIA-MCP-Server).
@@ -142,9 +165,9 @@ zuerst gefundene Skill.
 
 | Feld | Bedeutung |
 |---|---|
-| Geteilte Ordner | zusätzliche Ordner mit Walkthroughs (`*.yaml`), z. B. ein Netzlaufwerk des Teams, einer pro Zeile |
+| Geteilte Ordner | zusätzliche Ordner mit Workflows (`*.yaml`), z. B. ein Netzlaufwerk des Teams, einer pro Zeile |
 | Verlauf | Ordner für Prompts, Unterlagen und Ergebnisse der Läufe |
-| Beispiele | mitgelieferte Beispiel-Walkthroughs ein- oder ausblenden |
+| Beispiele | mitgelieferte Beispiel-Workflows ein- oder ausblenden |
 
 ### Wenn etwas nicht klappt
 
@@ -152,18 +175,18 @@ zuerst gefundene Skill.
 |---|---|
 | „ACP-Adapter nicht gefunden“ | `npm install -g @agentclientprotocol/claude-agent-acp` oder Befehl in den Einstellungen eintragen |
 | „Anmeldung erforderlich“ | **Anmelden …** in den Einstellungen (führt `claude auth login` bzw. `copilot login` aus) |
-| Agent scheint nichts zu tun | Die Liste der Arbeitsschritte zeigt, woran er arbeitet. Offene Freigaben oben auf der Seite bestätigen |
-| Keine Ergebnis-Dateien | Freigabe-Regel prüfen: „Alle Werkzeuge ablehnen“ verhindert das Schreiben |
+| Agent scheint nichts zu tun | Im Entwicklermodus zeigt das Protokoll, woran er arbeitet. Offene Freigaben oben auf der Seite bestätigen |
+| Keine Ergebnis-Dateien | Freigabe-Regel prüfen (Entwicklermodus): „Alle Werkzeuge ablehnen“ verhindert das Schreiben |
 | Windows/macOS blockiert den Start | siehe [Installation](#installation) |
 
-## Walkthroughs erstellen
+## Workflows erstellen
 
-**Einstellungen → Walkthroughs → ＋ Neuer Walkthrough** (oder Rechtsklick auf eine Kachel →
+**Einstellungen → Workflows → ＋ Neuer Workflow** (oder Rechtsklick auf eine Kachel →
 „Bearbeiten“). Der grafische Editor braucht kein YAML.
 
 | Bereich | Inhalt |
 |---|---|
-| ⚙️ **Allgemein** | Name, Beschreibung, Symbol, Farbe, Kachel-Hintergrund, Kategorie, **Rückgabe**, **Prompt-Vorschau**, Speicherort |
+| ⚙️ **Allgemein** | Name, Beschreibung, Symbol, Farbe, Kachel-Hintergrund, Kategorie, **Rückgabe**, Speicherort |
 | 📁 **Schritt** | eine Seite im Assistenten: Titel, Beschreibung, optionale Bedingung |
 | 💬 **Agent-Fenster** | ein Schritt mit direktem Dialog mit dem Agenten, siehe [unten](#agent-fenster) |
 | ✏️ **Frage** | Eingabeart, Text, Pflichtfeld, Hilfe, Optionen, Wertebereich, Einheit, Standardwert, Bedingung |
@@ -173,6 +196,8 @@ zuerst gefundene Skill.
   Fragen können in andere Schritte wandern, nicht in Agent-Fenster.
 - **Live-Vorschau** jeder Frage und des Agent-Fensters, **Testen** vor dem Speichern, Prüfung mit
   verständlichen Hinweisen. Umbenannte IDs werden in Bedingungen und Prompt nachgezogen.
+- **ID folgt dem Namen:** Solange die ID nicht von Hand vergeben wurde, ändert sie sich beim
+  Umbenennen mit – auch bei schon gespeicherten Workflows; die Datei wird beim Speichern umbenannt.
 - **Eingabetypen:** kurzer/langer Text, ganze Zahl, Dezimalzahl (mit Einheit, deutsches Format),
   Einfach- und Mehrfachauswahl, Ja/Nein, Skala, Datum, Datei(en) mit Dateifilter.
 - **Bedingungen** blenden Fragen oder Schritte abhängig von früheren Antworten ein: Ja/Nein, „ist“,
@@ -182,9 +207,15 @@ zuerst gefundene Skill.
   endet der Prompt mit einer festen Anweisung samt Pfad zum Ordner `ergebnisse/` im Arbeitsordner.
   Bei „Nur Dateien“ ist sie verbindlich (nur Dateien dort ablegen, reiner Text als `.md`, ohne
   Rückfragen bis zum Ende). Die Chat-Antwort bleibt dann verborgen (`AGENT_ANTWORT.md`). PAGER bietet
-  die Dateien zum Öffnen und Speichern an, im Text-Modus unter der Antwort. Dateien, die der Agent
-  außerhalb ablegt (z. B. `/tmp`), werden übernommen. Bei Copilot Chat gilt immer die Textantwort.
-- **Prompt-Vorschau:** pro Walkthrough abschaltbar. Dann fehlt der Knopf vor dem Start und bei der
+  die Dateien als Coverflow zum Öffnen und Speichern an, im Text-Modus unter der Antwort. Solange der
+  Agent arbeitet, zeigt „Nur Dateien“ eine Ladeansicht. Hilfsdateien (Skripte wie `make_pdf.py`,
+  `hilfsdateien/`, Logs, Quelltexte wie `bericht.md` neben `bericht.pdf`) werden nicht angezeigt.
+  Dateien, die der Agent außerhalb ablegt (z. B. `/tmp`), werden übernommen. Bei Copilot Chat gilt
+  immer die Textantwort.
+- **Abschluss:** „Am Ende einen Auftrag an den Agenten senden“ lässt sich abschalten – für
+  Workflows, die schon in Agent-Fenstern mit dem Agenten arbeiten. „Abschließen“ zeigt dann die
+  Dateien des Agenten bzw. Angaben und Gesprächsverläufe; die Prompt-Vorlage wird nicht genutzt.
+- **Prompt-Vorschau:** erscheint im [Entwicklermodus](#entwicklermodus) vor dem Start und bei der
   Übergabe an Copilot Chat.
 
 ### Prompt-Vorlagen
@@ -219,7 +250,7 @@ Agenten bekommen die Dateien zusätzlich im Arbeitsordner unter `eingaben/`.
 Ein Schritt kann statt Fragen ein **Agent-Fenster** sein (**＋ Schritt ▾ → 💬 Agent-Fenster**): der
 rohe Output des Agenten (Text, Gedanken, Werkzeugaufrufe, Plan, Freigaben) und ein Eingabefeld
 (`Strg+Enter` sendet). Rückfragen beantwortet man per `↑`/`↓`, `Leertaste` und `Enter` oder mit
-eigenem Text. Modi und Modelle lassen sich umschalten, auf Wunsch zeigt **Rohdaten** jede
+eigenem Text. Modi und Modelle lassen sich umschalten, im Entwicklermodus zeigt **Rohdaten** jede
 ACP-Nachricht.
 
 | Einstellung | Bedeutung |
@@ -228,7 +259,7 @@ ACP-Nachricht.
 | Automatisch senden | Startnachricht beim Öffnen sofort senden |
 | „Weiter“ erst nach Antwort | Schritt gilt erst als erledigt, wenn der Agent geantwortet hat |
 | Eingabehinweis | grauer Text im leeren Eingabefeld |
-| Anzeige | Bestandteile ein-/ausblenden: `show_status`, `show_controls`, `show_thoughts`, `show_tools`, `show_plan`, `show_system`, `show_input` (an) · `raw_toggle`, `show_raw` (aus) |
+| Anzeige | Bestandteile ein-/ausblenden: `show_status`, `show_controls`, `show_thoughts`, `show_tools`, `show_plan`, `show_system`, `show_input` (alle an) |
 
 Alle Agent-Fenster eines Laufs und der abschließende Auftrag teilen sich **eine Sitzung**, der
 Agent kennt also das bisherige Gespräch. Verläufe liegen als `agent_<schritt>.md` im Arbeitsordner.
@@ -239,7 +270,7 @@ Im Modus Copilot Chat lässt sich der Schritt überspringen.
 | Was | Windows | macOS |
 |---|---|---|
 | Einstellungen | `%APPDATA%\PAGER\settings.json` | `~/Library/Application Support/PAGER/settings.json` |
-| Eigene Walkthroughs | `%APPDATA%\PAGER\workflows\*.yaml` | `~/Library/Application Support/PAGER/workflows/` |
+| Eigene Workflows | `%APPDATA%\PAGER\workflows\*.yaml` | `~/Library/Application Support/PAGER/workflows/` |
 | Verlauf (je Lauf ein Ordner) | `%LOCALAPPDATA%\PAGER\runs\` | `~/Library/Application Support/PAGER/runs/` |
 
 Ein Lauf-Ordner enthält `AUFTRAG.md` (Prompt), `eingaben/` (Kopien der Unterlagen),
@@ -250,9 +281,9 @@ ACP-Modus sendet der gewählte Agent die Daten an seinen Dienst. Es gelten die K
 Organisation.
 
 <details>
-<summary><b>Walkthrough-Dateiformat (YAML)</b></summary>
+<summary><b>Workflow-Dateiformat (YAML)</b></summary>
 
-Walkthroughs sind reine Konfiguration. Man kann sie von Hand bearbeiten und per **Importieren …**
+Workflows sind reine Konfiguration. Man kann sie von Hand bearbeiten und per **Importieren …**
 übernehmen.
 
 ```yaml
@@ -262,7 +293,7 @@ category: Einkauf
 icon: 🚚
 color: '#1F9D6B'
 result_mode: files          # optional: nur Dateien des Agenten zurückgeben
-show_prompt_preview: false  # optional: Prompt-Vorschau ausblenden
+final_request: false        # optional: am Ende keinen Auftrag an den Agenten senden
 steps:
 - id: grunddaten
   title: Grunddaten
@@ -304,7 +335,7 @@ src/pager/
 ├── core/                  UI-unabhängige Logik: Modell, Editor-Logik, Prompt, Extraktion, Arbeitsordner, Skills
 ├── agent/                 ACP-Client, Sitzungen, Ereignisse, Agent-Profile, Demo-Agent
 ├── copilot/               Backends für den abschließenden Auftrag: ACP, Copilot CLI (alt), Demo
-├── resources/             Logo, App-Icon, mitgelieferte Walkthroughs
+├── resources/             Logo, App-Icon, mitgelieferte Workflows
 └── ui/                    PySide6-Oberfläche: pages/ (Start, Assistent, Übergabe, Lauf, Verlauf, Einstellungen, Editor), widgets/
 ```
 
@@ -323,7 +354,7 @@ Windows und macOS, Tests, Starttest und Release mit dem Text aus
 [`.github/release-notes.md`](.github/release-notes.md).
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0      # vorher Version in pyproject.toml und __init__.py anheben
+git tag v0.4.0 && git push origin v0.4.0      # vorher Version in pyproject.toml und __init__.py anheben
 ```
 
 Lokal wird für das eigene System gebaut (Icon aus `resources/app-icon.png`, PyInstaller, Ergebnis in
@@ -340,8 +371,8 @@ uv run python scripts/build.py --onefile --package   # Windows: dist\PAGER\PAGER
 - [x] Fertige Programme für Windows und macOS über GitHub Releases
 - [ ] Umstellung auf die GitHub Copilot CLI (`copilot --acp`) auf der Ziel-GHE
 - [ ] TIA-Integration über Agent-Fenster und TIA-MCP-Server
-- [ ] Praxistest mit echten Walkthroughs
-- [ ] Rechte, Versionierung und Freigabe für geteilte Walkthroughs; Vorlagen-Galerie
+- [ ] Praxistest mit echten Workflows
+- [ ] Rechte, Versionierung und Freigabe für geteilte Workflows; Vorlagen-Galerie
 - [ ] Excel-Export strukturierter Antworten
 - [ ] Installer (MSI), Signierung/Notarisierung, Auto-Update, englische Oberfläche
 
@@ -362,10 +393,10 @@ erneut und kopiert den Prompt wieder.
 </details>
 
 <details>
-<summary><b>Wie teilen wir Walkthroughs im Team?</b></summary>
+<summary><b>Wie teilen wir Workflows im Team?</b></summary>
 
 Einen gemeinsamen Ordner unter **Einstellungen → Ablage** eintragen und ihn im Editor als
-**Speicherort** wählen. Alle mit demselben Ordner sehen den Walkthrough auf der Startseite.
+**Speicherort** wählen. Alle mit demselben Ordner sehen den Workflow auf der Startseite.
 </details>
 
 <details>

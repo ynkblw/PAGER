@@ -7,6 +7,7 @@ import re
 import threading
 from collections.abc import Iterator
 
+from pager.agent.events import ToolCall
 from pager.copilot.base import Backend, BackendStatus, RunCancelled, RunHandle, RunRequest
 from pager.core.workspace import OUTPUT_DIR
 
@@ -23,22 +24,33 @@ class DemoBackend(Backend):
             folder = request.workspace / OUTPUT_DIR
             folder.mkdir(exist_ok=True)
             (folder / "demo-ergebnis.md").write_text(report, encoding="utf-8")
-            return _DemoRun("Ich habe das Ergebnis als Datei demo-ergebnis.md abgelegt.")
+            return _DemoRun("Ich habe das Ergebnis als Datei demo-ergebnis.md abgelegt.",
+                            f"Write {OUTPUT_DIR}/demo-ergebnis.md")
         return _DemoRun(report)
 
 
 class _DemoRun(RunHandle):
-    def __init__(self, text: str):
+    def __init__(self, text: str, write: str = ""):
         self.text = text
+        self.write = write
         self._cancel = threading.Event()
 
     def stream(self) -> Iterator[str]:
+        self.log("Demo-Modus: Antwort wird simuliert")
+        self._step("d1", "Read prompt.md", "read")
         if self._cancel.wait(1.2):  # "Copilot denkt nach"
             raise RunCancelled()
+        self._step("d1", "", "read", "completed")
+        if self.write:
+            self._step("d2", self.write, "edit", "completed")
         for token in re.findall(r"\S+\s*|\s+", self.text):
             if self._cancel.wait(random.uniform(0.004, 0.02)):
                 raise RunCancelled()
             yield token
+
+    def _step(self, tool_id: str, title: str, kind: str, status: str = "") -> None:
+        if self.activity_handler:
+            self.activity_handler(ToolCall(tool_id, title, kind, status, update=not title))
 
     def cancel(self) -> None:
         self._cancel.set()
@@ -65,5 +77,5 @@ bearbeitet.
 ## So geht es weiter
 1. In den **Einstellungen** die Übergabe auf **Copilot Chat** umstellen.
 2. GHE-Adresse eintragen.
-3. Walkthrough erneut starten – PAGER kopiert den Prompt und öffnet Copilot Chat.
+3. Workflow erneut starten – PAGER kopiert den Prompt und öffnet Copilot Chat.
 """

@@ -242,10 +242,10 @@ def _options(one_of: Any, enum: Any) -> list[tuple[Any, str, str]]:
 # Regeln für Freigaben
 
 PERMISSION_POLICIES: dict[str, str] = {
+    "allow": "Alles erlauben (Standard)",
     "ask": "Jedes Mal nachfragen",
     "read": "Lesen automatisch erlauben, sonst nachfragen",
     "deny": "Alle Werkzeuge ablehnen (nur Text)",
-    "allow": "Alles automatisch erlauben (Vorsicht)",
 }
 
 READ_ONLY_KINDS = {"read", "search", "think", "fetch"}

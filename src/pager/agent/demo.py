@@ -1,6 +1,6 @@
 """Simulierter Agent: verhält sich wie eine ACP-Sitzung, ruft aber keine KI auf.
 
-Damit lassen sich Agent-Fenster und Walkthroughs mit Agent-Schritten ohne Claude Code oder
+Damit lassen sich Agent-Fenster und Workflows mit Agent-Schritten ohne Claude Code oder
 Copilot erproben. Enthält eine Nachricht „/werkzeug“ (oder bittet sie, pager_test.txt anzulegen),
 simuliert der Demo-Agent einen Werkzeugaufruf mit Freigabe-Anfrage; „/frage“ (oder „Rückfrage“)
 simuliert eine Auswahl-Rückfrage wie Claude Codes ``AskUserQuestion``.

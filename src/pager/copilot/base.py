@@ -45,6 +45,12 @@ class RunHandle(ABC):
     #: Wird bei jedem Arbeitsschritt des Agenten (``ToolCall``) aufgerufen, damit die Oberfläche
     #: zeigt, dass er arbeitet – auch wenn noch kein Antworttext kommt.
     activity_handler = None
+    #: Wird mit kurzen Meldungen für das Entwicklerprotokoll aufgerufen (z. B. „Verbunden: …“).
+    log_handler = None
+
+    def log(self, text: str) -> None:
+        if self.log_handler:
+            self.log_handler(text)
 
     @property
     def written_paths(self) -> list[str]:

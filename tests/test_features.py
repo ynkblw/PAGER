@@ -62,6 +62,39 @@ def test_install_copies_into_workspace(tmp_path: Path):
     assert skills.install(found, ws) == []  # erneut: überschreibt ohne Fehler
 
 
+def test_discover_skill_files_without_skill_md(tmp_path: Path):
+    """Lose .md-Dateien mit YAML-Kopf im Wurzelordner und Skill-Ordner mit anders benannter Hauptdatei."""
+    (tmp_path / "Protokoll Schreiben.md").write_text(
+        "---\r\nname: Protokoll schreiben\r\ndescription: Protokolle erstellen\r\n---\r\nText", encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Nur eine Notiz ohne YAML-Kopf")
+    sk = tmp_path / "scl-review"
+    (sk / "references").mkdir(parents=True)
+    (sk / "scl-review.md").write_text("---\nname: scl-review\ndescription: SCL prüfen\n---\n")
+    (sk / "index.md").write_text("---\ntitle: Index\n---\n")  # kein name/description → kein Skill
+    (sk / "references" / "regeln.md").write_text("---\nname: regeln\n---\n")  # gehört zum Skill
+
+    found, notes = skills.discover(tmp_path)
+    assert notes == []
+    assert [(s.name, s.folder, s.single_file) for s in found] == [
+        ("Protokoll schreiben", "protokoll-schreiben", True),
+        ("scl-review", "scl-review", False),
+    ]
+
+    ws = tmp_path / "lauf"
+    ws.mkdir()
+    assert skills.install(found, ws) == []
+    base = ws / ".claude" / "skills"
+    assert "Protokolle erstellen" in (base / "protokoll-schreiben" / "SKILL.md").read_text(encoding="utf-8")
+    assert sorted(p.name for p in (base / "scl-review").iterdir()) == ["SKILL.md", "index.md", "references"]
+    assert (base / "scl-review" / "references" / "regeln.md").is_file()
+
+
+def test_selected_folder_is_itself_a_skill(tmp_path: Path):
+    _skill(tmp_path / "pdf", "pdf", "PDFs lesen")
+    found, _ = skills.discover(tmp_path / "pdf")
+    assert [s.name for s in found] == ["pdf"]
+
+
 def test_agent_files_skip_pager_files(tmp_path: Path):
     ws = RunWorkspace(tmp_path)
     for rel in (PROMPT_FILE, META_FILE, ANSWER_FILE, "agent_rueckfragen.md", "eingaben/plan/a.pdf",
@@ -193,3 +226,161 @@ def test_drag_question_between_steps(editor):
     editor._drop("q:1:1", "step:3", "on")
     assert [q["id"] for q in editor.draft["steps"][3]["questions"]] == [moved]
     assert editor._current_key == "q:3:0"
+
+
+def test_result_files_hide_helper_files(tmp_path: Path):
+    ws = RunWorkspace(tmp_path)
+    for rel in ("ergebnisse/bericht.pdf", "ergebnisse/bericht.md", "ergebnisse/make_pdf.py",
+                "ergebnisse/build.log", "ergebnisse/~$tabelle.xlsx", "ergebnisse/tabelle.xlsx",
+                "ergebnisse/notizen.md", "ergebnisse/venv/lib/x.txt", "hilfsdateien/skript.py"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+    assert [p.name for p in ws.result_files()] == ["bericht.pdf", "notizen.md", "tabelle.xlsx"]
+
+
+def test_result_files_show_scripts_if_nothing_else(tmp_path: Path):
+    ws = RunWorkspace(tmp_path)
+    (tmp_path / "ergebnisse").mkdir()
+    (tmp_path / "ergebnisse" / "auswertung.py").write_text("x")
+    (tmp_path / "ergebnisse" / "lauf.log").write_text("x")
+    assert [p.name for p in ws.result_files()] == ["auswertung.py"]  # Skript ist hier das Ergebnis
+
+
+def test_final_request_roundtrip_and_summary(tmp_path: Path):
+    from pager.core.prompting import completion_summary
+
+    draft = A.new_draft()
+    assert "final_request" not in A.clean_draft(draft)
+    draft["final_request"] = False
+    path = tmp_path / "w.yaml"
+    A.save_draft(draft, path)
+    wf = load_workflow(path)
+    assert wf.final_request is False
+    qid = wf.questions[0].id
+    text = completion_summary(wf, {qid: "Antwort X"})
+    assert text.startswith(f"# {wf.name}") and "Antwort X" in text
+
+
+# ---------------------------------------------------------------------------
+# Version 0.4: ID folgt dem Namen, Entwicklermodus, Einrichtungsassistent
+
+
+def test_renamed_workflow_id_and_file_follow_name(editor, tmp_path: Path):
+    target = tmp_path / "workflows"
+    editor.open_new(None, target_dir=target)
+    editor.general.name.setText("Lieferanten Check")
+    assert editor.draft["id"] == "lieferanten-check"
+    assert editor.save() and (target / "lieferanten-check.yaml").exists()
+
+    # bereits gespeichert: Umbenennen ändert ID und Dateinamen beim nächsten Speichern
+    editor.open_file(target / "lieferanten-check.yaml")
+    editor._select("general")
+    editor.general.name.setText("Lieferantenbewertung")
+    assert editor.draft["id"] == "lieferantenbewertung"
+    assert editor.save()
+    assert sorted(p.name for p in target.glob("*.yaml")) == ["lieferantenbewertung.yaml"]
+    assert load_workflow(target / "lieferantenbewertung.yaml").id == "lieferantenbewertung"
+
+    # von Hand vergebene ID bleibt beim Umbenennen erhalten
+    editor.general.wf_id.setText("eigene-id")
+    editor.general.name.setText("Noch ein Name")
+    assert editor.draft["id"] == "eigene-id"
+
+
+def test_renamed_workflow_avoids_existing_file(editor, tmp_path: Path):
+    target = tmp_path / "workflows"
+    target.mkdir()
+    (target / "ziel.yaml").write_text("id: ziel\n")
+    editor.open_new(None, target_dir=target)
+    editor.general.name.setText("Quelle")
+    assert editor.save()
+    editor.open_file(target / "quelle.yaml")
+    editor._select("general")
+    editor.general.name.setText("Ziel")
+    assert editor.save()
+    assert sorted(p.name for p in target.glob("*.yaml")) == ["ziel.yaml", "ziel_2.yaml"]
+    assert (target / "ziel.yaml").read_text() == "id: ziel\n"  # fremde Datei unangetastet
+
+
+def test_settings_defaults_and_migration(tmp_path: Path, monkeypatch):
+    import json
+
+    from pager.config import Settings
+
+    monkeypatch.setenv("PAGER_CONFIG_DIR", str(tmp_path))
+    fresh = Settings()
+    assert fresh.permission_policy == "allow" and fresh.developer_mode is False
+    # 0.3 hat „ask“ als Standard mitgespeichert → wird zu „alles erlauben“
+    Settings.file().write_text(json.dumps({"backend": "acp", "permission_policy": "ask"}), encoding="utf-8")
+    assert Settings.load().permission_policy == "allow"
+    # bewusst gewählte Freigaben (neues Schema) bleiben erhalten
+    s = Settings(permission_policy="ask", developer_mode=True)
+    s.save()
+    loaded = Settings.load()
+    assert loaded.permission_policy == "ask" and loaded.developer_mode is True
+
+
+def test_devmode_binding_follows_switch(editor):
+    from PySide6.QtCore import QObject
+
+    from pager.ui import devmode
+
+    seen = []
+    owner = QObject()
+    devmode.set_enabled(False)
+    devmode.bind(owner, seen.append)
+    devmode.set_enabled(True)
+    devmode.set_enabled(True)  # keine doppelte Meldung
+    del owner  # Bindung endet mit dem Empfänger
+    import gc
+    gc.collect()
+    devmode.set_enabled(False)
+    assert seen == [False, True]
+
+
+def test_setup_assistant_steps(editor, monkeypatch):
+    from pager.config import Settings
+    from pager.ui import devmode
+    from pager.ui.widgets import setup_assistant as SA
+
+    assert SA.normalize_host(" firma.ghe.com/ ") == "https://firma.ghe.com"
+    assert SA.normalize_host("") == ""
+    devmode.set_enabled(False)
+    s = Settings(backend="chat", agent="claude-code")
+    dialog = SA.SetupAssistant(s)
+    assert dialog.pages == ["welcome", "host", "test"] and dialog.agent == "copilot"
+    devmode.set_enabled(True)
+    dialog = SA.SetupAssistant(s)
+    assert dialog.pages == ["welcome", "agent", "host", "test"] and dialog.agent == "claude-code"
+    dialog.host.setText("firma.ghe.com")
+    dialog._ok = True
+    dialog._finish()
+    assert (s.backend, s.agent, s.ghe_host, s.setup_done) == ("acp", "claude-code", "https://firma.ghe.com", True)
+    devmode.set_enabled(False)
+
+
+def test_windows_icon_uses_bitmaps_for_small_sizes(editor, tmp_path: Path):
+    """Explorer/Taskleiste zeigen PNG-komprimierte Einträge unter 256 px nicht überall an."""
+    import struct
+    import sys
+
+    from PySide6.QtGui import QImageReader
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import build
+
+    ico = tmp_path / "pager.ico"
+    build.write_ico(ico, sizes=(16, 32, 256))
+    data = ico.read_bytes()
+    _, kind, count = struct.unpack_from("<HHH", data)
+    assert (kind, count) == (1, 3)
+    for i, size in enumerate((16, 32, 256)):
+        _, _, _, _, _, bpp, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + 16 * i)
+        entry = data[offset:offset + length]
+        assert bpp == 32
+        assert entry.startswith(b"\x89PNG") == (size == 256)
+        if size < 256:
+            assert struct.unpack_from("<Iii", entry) == (40, size, size * 2)
+    reader = QImageReader(str(ico))
+    assert reader.imageCount() == 3 and not reader.read().isNull()

@@ -1,11 +1,12 @@
 ## Neu in dieser Version
 
-- **Ergebnis als Dateien:** Im Walkthrough-Editor lässt sich unter *Allgemein → Rückgabe* „Nur Dateien des Agenten“ wählen. Dann zeigt PAGER statt der Chat-Antwort die Dateien, die der Agent erstellt hat (z. B. PDF, Bilder, Word), zum Öffnen und Speichern. Der Agent bekommt dafür eine feste Anweisung, wo er die Dateien ablegen soll. Auch im Text-Modus werden erstellte Dateien angeboten.
-- **Arbeitsschritte sichtbar:** Während eines Laufs zeigt PAGER live, woran der Agent gerade arbeitet, auch wenn noch kein Antworttext da ist.
-- **Skills:** Unter *Einstellungen → Skills* einen Ordner wählen. PAGER findet darin alle Skills (Ordner mit `SKILL.md`) und stellt sie dem Agenten bei jedem Lauf zur Verfügung.
-- **Editor:** Schritte und Fragen lassen sich per Drag & Drop verschieben. Die Prompt-Vorschau kann pro Walkthrough abgeschaltet werden.
-- **Bedienung:** Auswahllisten verstellen sich nicht mehr versehentlich mit dem Mausrad, die Seite scrollt stattdessen.
-- **Neues App-Icon und Logo.**
+- **Workflows statt Walkthroughs:** Überall in PAGER heißen die geführten Abläufe jetzt *Workflows*.
+- **Einrichtungsassistent:** Unter *Einstellungen → PAGER einrichten* führt ein Assistent durch die Verbindung zum KI-Agenten: GHE-Adresse eingeben, PAGER testet die Verbindung automatisch.
+- **Entwicklermodus:** Ein Schalter in den Einstellungen blendet bei jedem Vorgang ein Protokoll ein, außerdem die Prompt-Vorschau, die ACP-Rohdaten im Agent-Fenster und die Auswahl der Freigaben. Ohne Entwicklermodus bleibt die Oberfläche aufgeräumt.
+- **Freigaben:** Standard ist jetzt „Alles erlauben“ – der Agent arbeitet ohne Rückfragen.
+- **ID folgt dem Namen:** Wird ein Workflow umbenannt, ändern sich ID und Dateiname mit (sofern die ID nicht von Hand vergeben wurde).
+- **Neue Optik:** ruhigeres, helleres Design mit dem ATLAS-AI-Schriftzug in der leicht bläulichen Seitenleiste, Einstellungen unten über dem Verbindungsstatus und dezenten Animationen – ein Workflow öffnet sich, indem seine Kachel auf die volle Größe wächst.
+- **Windows:** Das App-Icon erscheint jetzt auch im Explorer, in der Taskleiste und in der Titelleiste.
 
 ## Download
 

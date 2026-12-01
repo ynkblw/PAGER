@@ -8,7 +8,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 def test_slugify_and_unique_ids():
     assert A.slugify("Größe & Gewicht (kg)") == "groesse_gewicht_kg"
-    assert A.slugify("Neuer Walkthrough", "-") == "neuer-walkthrough"
+    assert A.slugify("Neuer Workflow", "-") == "neuer-workflow"
     assert A.slugify("3D-Modell") == "f_3d_modell"
     assert A.unique_id("frage", ["frage", "frage_2"]) == "frage_3"
     assert A.is_auto_id("neue_frage_2", "Neue Frage")
@@ -18,7 +18,7 @@ def test_slugify_and_unique_ids():
 def test_new_draft_is_valid_and_roundtrips(tmp_path: Path):
     draft = A.new_draft()
     wf, errors = A.validate_draft(draft)
-    assert errors == [] and wf.name == "Neuer Walkthrough"
+    assert errors == [] and wf.name == "Neuer Workflow"
 
     path = tmp_path / "neu.yaml"
     A.save_draft(draft, path)

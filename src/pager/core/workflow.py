@@ -1,6 +1,6 @@
-"""Walkthrough-Modell: Fragebogen (Schritte mit Fragen) + Prompt-Vorlage.
+"""Workflow-Modell: Fragebogen (Schritte mit Fragen) + Prompt-Vorlage.
 
-Walkthroughs werden als YAML gespeichert und im eingebauten Editor gepflegt.
+Workflows werden als YAML gespeichert und im eingebauten Editor gepflegt.
 Unbekannte Felder (z. B. aus älteren Versionen) werden beim Laden ignoriert.
 """
 
@@ -226,6 +226,9 @@ class Workflow(BaseModel):
     # Agent im Arbeitsordner anlegt (Chat-Ausgabe bleibt verborgen). Nur mit KI-Agent / Demo.
     result_mode: ResultMode = "text"
     show_prompt_preview: bool = True  # „Prompt-Vorschau anzeigen“ auf der Überprüfungsseite
+    # Am Ende einen Auftrag an den Agenten senden. Aus bei Workflows, die schon in Agent-Fenstern
+    # mit dem Agenten arbeiten: „Abschließen“ beendet dann ohne weiteren Auftrag.
+    final_request: bool = True
 
 
     source: Path | None = Field(default=None, exclude=True)

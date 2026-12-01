@@ -3,7 +3,7 @@
 Zeigt alles, was der Agent liefert, so wie es ankommt: Antworttext, Gedanken, Werkzeugaufrufe,
 Freigabe-Anfragen und Rückfragen (Auswahl per Pfeiltasten). Auf Wunsch zusätzlich die
 Protokoll-Rohdaten (JSON-RPC-Zeilen). Der Nutzer kann dem Agenten jederzeit schreiben. Welche
-Bestandteile sichtbar sind, legt der Walkthrough fest (``AgentStepConfig``).
+Bestandteile sichtbar sind, legt der Workflow fest (``AgentStepConfig``).
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from pager.agent.events import (
 )
 from pager.agent.session import AgentSession, Transcript
 from pager.core.workflow import AgentStepConfig
+from pager.ui import devmode
 from pager.ui.widgets.common import button, clear_layout, label, set_prop
 
 STOP_REASONS = {
@@ -391,15 +392,13 @@ class AgentConsole(QWidget):
         for w in (self.mode_label, self.mode, self.model_label, self.model):
             w.hide()
         tools.addStretch()
-        self.raw_btn = button("{ }  Rohdaten", "ghost", "ACP-Protokoll (JSON-RPC) ein-/ausblenden")
+        self.raw_btn = button("{ }  Rohdaten", "ghost", "Entwicklermodus: ACP-Protokoll (JSON-RPC) ein-/ausblenden")
         self.raw_btn.setCheckable(True)
         self.raw_btn.toggled.connect(self._toggle_raw)
-        self.raw_btn.setVisible(cfg.raw_toggle)
         tools.addWidget(self.raw_btn)
         self.tools_row = QWidget()
         self.tools_row.setLayout(tools)
         tools.setContentsMargins(0, 0, 0, 0)
-        self.tools_row.setVisible(cfg.raw_toggle or cfg.show_controls)
         root.addWidget(self.tools_row)
         for w in (self.dot, self.status, self.agent_chip):
             w.setVisible(cfg.show_status and w is not self.agent_chip)
@@ -464,9 +463,14 @@ class AgentConsole(QWidget):
         self.input.setVisible(cfg.show_input)
         self.send_btn.setVisible(cfg.show_input)
         self._toggle_raw(False)
-        self.raw_btn.setChecked(cfg.show_raw)
-        self._toggle_raw(cfg.show_raw)
+        devmode.bind(self, self._on_devmode)  # Rohdaten gibt es nur im Entwicklermodus
         self._update_buttons()
+
+    def _on_devmode(self, on: bool) -> None:
+        self.raw_btn.setVisible(on)
+        self.tools_row.setVisible(on or self.cfg.show_controls)
+        if not on:
+            self.raw_btn.setChecked(False)
 
     # ==================================================================
     # Sitzung verbinden

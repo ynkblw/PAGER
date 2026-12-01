@@ -1,4 +1,4 @@
-"""Logik für den Walkthrough-Editor (UI-unabhängig, testbar).
+"""Logik für den Workflow-Editor (UI-unabhängig, testbar).
 
 Der Editor arbeitet auf einem *Entwurf*: einem einfachen dict im selben Aufbau wie die YAML-Datei.
 So bleiben auch halbfertige, noch ungültige Zustände bearbeitbar. Erst beim Speichern/Testen
@@ -63,7 +63,7 @@ COLORS = ["#3A6FF8", "#1F9D6B", "#8A5CF6", "#E8590C", "#D14343", "#0E9AA7", "#B7
 BACKGROUNDS = ["", "#EAF0FF", "#E3F5EC", "#EFE9FE", "#FDEDE2", "#FCE8E8", "#E1F4F5", "#FBF1DC", "#ECEFF4"]
 
 WORKFLOW_KEYS = ["id", "name", "description", "category", "order", "icon", "color", "background", "version", "owner",
-                 "output_name", "result_mode", "show_prompt_preview", "steps", "prompt"]
+                 "output_name", "result_mode", "show_prompt_preview", "final_request", "steps", "prompt"]
 STEP_KEYS = ["id", "title", "description", "kind", "show_if", "agent", "questions"]
 AGENT_DEFAULTS: dict[str, Any] = {
     "prompt": "", "auto_start": True, "require_reply": True, "placeholder": "",
@@ -80,9 +80,7 @@ AGENT_DISPLAY: list[tuple[str, str, str]] = [
     ("show_system", "Systemhinweise", "„Verbunden“, „Ende der Antwort“"),
     ("show_input", "Eingabefeld", "ohne Eingabefeld läuft nur die Startnachricht; Rückfragen und "
                                   "Freigaben erscheinen trotzdem"),
-    ("raw_toggle", "Knopf „Rohdaten“", "ACP-Protokoll (JSON-RPC) bei Bedarf einblenden"),
-    ("show_raw", "Rohdaten von Anfang an zeigen", "für Fehlersuche"),
-]
+]  # ACP-Rohdaten zeigt das Agent-Fenster im Entwicklermodus (keine Option pro Workflow mehr)
 QUESTION_KEYS = ["id", "label", "type", "required", "help", "placeholder", "default", "options", "min",
                  "max", "unit", "filter", "scale_labels", "show_if"]
 
@@ -132,8 +130,8 @@ def question_ids(draft: dict, exclude: dict | None = None) -> list[str]:
 
 def new_draft() -> dict[str, Any]:
     draft = {
-        "id": "neuer-walkthrough",
-        "name": "Neuer Walkthrough",
+        "id": "neuer-workflow",
+        "name": "Neuer Workflow",
         "description": "",
         "category": "Allgemein",
         "order": 100,
@@ -143,6 +141,7 @@ def new_draft() -> dict[str, Any]:
         "output_name": "",
         "result_mode": "text",
         "show_prompt_preview": True,
+        "final_request": True,
         "steps": [],
         "prompt": "",
     }
@@ -255,7 +254,7 @@ def _normalize_condition(c: Any) -> dict | None:
 def load_draft(path: Path) -> dict[str, Any]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError("Die Datei enthält keinen Walkthrough.")
+        raise ValueError("Die Datei enthält keinen Workflow.")
     return normalize_draft(data)
 
 
@@ -271,9 +270,9 @@ def clean_draft(draft: dict) -> dict[str, Any]:
         elif key == "result_mode":
             if draft.get("result_mode", "text") != "text":
                 out["result_mode"] = draft["result_mode"]
-        elif key == "show_prompt_preview":
-            if draft.get("show_prompt_preview", True) is False:
-                out["show_prompt_preview"] = False
+        elif key in ("show_prompt_preview", "final_request"):
+            if draft.get(key, True) is False:
+                out[key] = False
         elif _filled(draft.get(key)):
             out[key] = draft[key]
     return out
@@ -348,7 +347,7 @@ _Dumper.add_representer(str, _str_representer)
 
 
 def to_yaml(draft: dict) -> str:
-    header = "# PAGER-Walkthrough – erstellt mit dem Walkthrough-Editor\n"
+    header = "# PAGER-Workflow – erstellt mit dem Workflow-Editor\n"
     body = yaml.dump(clean_draft(draft), Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
     return header + body
 
@@ -370,7 +369,7 @@ def validate_draft(draft: dict) -> tuple[Workflow | None, list[str]]:
     if not (draft.get("name") or "").strip():
         errors.append("Allgemein › Name: bitte ausfüllen.")
     if not draft["steps"]:
-        errors.append("Der Walkthrough braucht mindestens einen Schritt.")
+        errors.append("Der Workflow braucht mindestens einen Schritt.")
     step_ids: set[str] = set()
     for si, s in enumerate(draft["steps"], 1):
         where = f"Schritt {si} „{s.get('title') or '?'}“"

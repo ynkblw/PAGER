@@ -1,4 +1,4 @@
-"""Bausteine für den Walkthrough-Editor."""
+"""Bausteine für den Workflow-Editor."""
 
 from __future__ import annotations
 

@@ -17,6 +17,8 @@ from pager.config import Settings
 from pager.core.prompting import Attachment
 from pager.core.workflow import Workflow
 from pager.core.workspace import PROMPT_FILE, RunWorkspace
+from pager.ui import devmode
+from pager.ui.widgets.activity import ActivityLog
 from pager.ui.widgets.common import Banner, Card, button, label, set_prop
 
 
@@ -71,6 +73,8 @@ class HandoffPage(QWidget):
         titles.addWidget(label("Übergabe an Copilot Chat", "Muted"))
         head.addLayout(titles, 1)
         root.addLayout(head)
+        self.log = ActivityLog("Protokoll der Übergabe")
+        root.addWidget(self.log)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -91,6 +95,7 @@ class HandoffPage(QWidget):
         copy = button("📋  Erneut kopieren")
         copy.clicked.connect(self.copy_prompt)
         self.toggle = button("▸  Prompt anzeigen", "link")
+        self.toggle.setToolTip("Entwicklermodus: fertigen Prompt einsehen")
         self.toggle.clicked.connect(self._toggle_preview)
         row.addWidget(copy)
         row.addWidget(self.toggle)
@@ -155,6 +160,14 @@ class HandoffPage(QWidget):
         later.clicked.connect(self.later)
         foot.addWidget(later)
         root.addLayout(foot)
+        devmode.bind(self, self._on_devmode)
+
+    def _on_devmode(self, on: bool):
+        """Prompt-Vorschau gibt es nur im Entwicklermodus."""
+        self.toggle.setVisible(on)
+        if not on:
+            self.preview.hide()
+            self.toggle.setText("▸  Prompt anzeigen")
 
     # ------------------------------------------------------------------
     def start(self, wf: Workflow, answers: dict[str, Any], ws: RunWorkspace, prompt: str,
@@ -165,6 +178,10 @@ class HandoffPage(QWidget):
         self.stats.setText(self._stats_text(embedded))
         self.warn.show_message("warning", "\n".join(warnings))
         self.folder_btn.setVisible(manual > 0)
+        self.log.note(f"Prompt erstellt: {_n(len(prompt))} Zeichen · {len(attachments)} Anhänge "
+                      f"({embedded} eingebettet, {manual} manuell)", "📝")
+        for w in warnings:
+            self.log.note(w, "⚠️")
         self.copy_prompt()
 
     def resume(self, ws: RunWorkspace, wf: Workflow | None, meta: dict[str, Any]):
@@ -176,6 +193,7 @@ class HandoffPage(QWidget):
         self.stats.setText(self._stats_text(prompt.count("\n### Anhang ")))
         self.warn.show_message("info", "Fortgesetzter Lauf – der Prompt wurde erneut kopiert.")
         self.folder_btn.setVisible((ws.root / "eingaben").exists())
+        self.log.note("Lauf aus dem Verlauf fortgesetzt", "🕘")
         self.copy_prompt()
 
     def _load(self, wf: Workflow | None, answers: dict[str, Any], ws: RunWorkspace, prompt: str):
@@ -187,7 +205,8 @@ class HandoffPage(QWidget):
         self.preview.setPlainText(prompt)
         self.preview.hide()
         self.toggle.setText("▸  Prompt anzeigen")
-        self.toggle.setVisible(wf is None or wf.show_prompt_preview)
+        self.log.start_run()
+        self.log.note(f"Arbeitsordner {ws.root}", "📂")
         self.answer.clear()
         self.chat_hint.setText(self.settings.resolved_chat_url)
         self._update_buttons()
@@ -200,6 +219,7 @@ class HandoffPage(QWidget):
     # ---- Aktionen ------------------------------------------------------
     def copy_prompt(self):
         QGuiApplication.clipboard().setText(self.prompt)
+        self.log.note("Prompt in die Zwischenablage kopiert", "📋")
         self.chat_btn.setFocus()
 
     def _toggle_preview(self):
@@ -207,6 +227,7 @@ class HandoffPage(QWidget):
         self.toggle.setText("▾  Prompt ausblenden" if self.preview.isVisible() else "▸  Prompt anzeigen")
 
     def _open_chat(self):
+        self.log.note(f"Copilot Chat geöffnet: {self.settings.resolved_chat_url}", "↗")
         QDesktopServices.openUrl(QUrl(self.settings.resolved_chat_url))
         QTimer.singleShot(300, self.answer.setFocus)
 
@@ -232,6 +253,12 @@ class HandoffPage(QWidget):
             return
         name = self.wf.output_name if self.wf else "ergebnis.md"
         self.ws.write_result(text + "\n", name)
+        self.log.note(f"Antwort übernommen: {_n(len(text))} Zeichen → {name}", "✓")
         self.ws.write_meta(status="done", result_file=name,
                            answered=dt.datetime.now().isoformat(timespec="seconds"))
         self.finished.emit(self.ws, self.wf, self.ws.read_meta())
+
+
+def _n(value: int) -> str:
+    """Zahl mit Tausenderpunkt (1.204)."""
+    return f"{value:,}".replace(",", ".")

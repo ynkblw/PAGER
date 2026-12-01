@@ -1,4 +1,4 @@
-"""Vertikale Schrittanzeige für den Walkthrough."""
+"""Vertikale Schrittanzeige für den Workflow."""
 
 from __future__ import annotations
 

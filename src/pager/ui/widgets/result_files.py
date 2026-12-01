@@ -1,4 +1,4 @@
-"""Ergebnis als Dateien: listet, was der Agent im Arbeitsordner angelegt hat, zum Öffnen und Speichern."""
+"""Ergebnis als Dateien: zeigt, was der Agent im Arbeitsordner angelegt hat, zum Öffnen und Speichern."""
 
 from __future__ import annotations
 
@@ -8,18 +8,11 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget,
-)
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
-from pager.core.workspace import RunWorkspace
-from pager.ui.widgets.common import button, clear_layout, label
-
-ICONS = {
-    ".md": "📝", ".txt": "📝", ".pdf": "📕", ".docx": "📘", ".doc": "📘", ".xlsx": "📗", ".xls": "📗",
-    ".csv": "📗", ".pptx": "📙", ".png": "🖼", ".jpg": "🖼", ".jpeg": "🖼", ".svg": "🖼", ".zip": "🗜",
-    ".json": "🧾", ".yaml": "🧾", ".yml": "🧾", ".xml": "🧾", ".html": "🌐", ".py": "🧩", ".scl": "🧩",
-}
+from pager.core.workspace import OUTPUT_DIR, RunWorkspace
+from pager.ui.widgets.common import button, label
+from pager.ui.widgets.coverflow import CoverFlow
 
 
 def _size(n: int) -> str:
@@ -31,6 +24,8 @@ def _size(n: int) -> str:
 
 
 class ResultFilesPanel(QWidget):
+    """Ergebnis-Dateien im Coverflow: mittlere Datei öffnen oder speichern, alle auf einmal speichern."""
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.ws: RunWorkspace | None = None
@@ -51,15 +46,39 @@ class ResultFilesPanel(QWidget):
         head.addWidget(self.save_all_btn, 0, Qt.AlignTop)
         lay.addLayout(head)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        host = QWidget()
-        self.rows = QVBoxLayout(host)
-        self.rows.setContentsMargins(0, 0, 0, 0)
-        self.rows.setSpacing(8)
-        scroll.setWidget(host)
-        lay.addWidget(scroll, 1)
+        self.flow = CoverFlow()
+        self.flow.current_changed.connect(self._show_current)
+        self.flow.activated.connect(lambda i: self.open_file(self.flow.paths[i]))
+        lay.addWidget(self.flow, 1)
+
+        self.details = QWidget()
+        dl = QVBoxLayout(self.details)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setSpacing(2)
+        self.name = label("", "H3")
+        self.name.setAlignment(Qt.AlignCenter)
+        self.info = label("", "Faint")
+        self.info.setAlignment(Qt.AlignCenter)
+        dl.addWidget(self.name)
+        dl.addWidget(self.info)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch()
+        self.prev_btn = button("←", "ghost", "Vorherige Datei (Pfeiltaste links)")
+        self.prev_btn.clicked.connect(lambda: self.flow.go(self.flow.current() - 1))
+        self.open_btn = button("Öffnen")
+        self.open_btn.clicked.connect(lambda: self.open_file(self.flow.current_path()))
+        self.save_btn = button("Speichern unter …")
+        self.save_btn.clicked.connect(lambda: self.save_one(self.flow.current_path()))
+        self.next_btn = button("→", "ghost", "Nächste Datei (Pfeiltaste rechts)")
+        self.next_btn.clicked.connect(lambda: self.flow.go(self.flow.current() + 1))
+        for b in (self.prev_btn, self.open_btn, self.save_btn, self.next_btn):
+            row.addWidget(b)
+        row.addStretch()
+        dl.addSpacing(8)
+        dl.addLayout(row)
+        lay.addWidget(self.details)
+
         self.empty = label("", "Muted", wrap=True)
         self.empty.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.empty)
@@ -84,7 +103,7 @@ class ResultFilesPanel(QWidget):
             state.append((str(f), st.st_mtime, st.st_size))
         if state != self._shown:
             self._shown = state
-            self._rebuild(files)
+            self.flow.set_files(files)
         n = len(files)
         self.save_all_btn.setEnabled(n > 0 and not running)
         if n:
@@ -95,42 +114,41 @@ class ResultFilesPanel(QWidget):
         self.empty.setText("⏳  Noch keine Dateien – der Agent arbeitet …" if running
                            else "Der Agent hat keine Dateien im Arbeitsordner abgelegt.")
         self.empty.setVisible(n == 0)
+        self.flow.setVisible(n > 0)
+        self.details.setVisible(n > 0)
+        self._show_current(self.flow.current())
         return n
 
-    def _rebuild(self, files: list[Path]) -> None:
-        clear_layout(self.rows)
-        for path in files:
-            self.rows.addWidget(self._row(path))
-        self.rows.addStretch()
+    def _show_current(self, index: int) -> None:
+        paths = self.flow.paths
+        if not (0 <= index < len(paths)) or not self.ws:
+            return
+        path = paths[index]
+        self.name.setText(path.name)
+        try:
+            st = path.stat()
+            rel = path.relative_to(self.ws.root)
+            where = f"{rel.parent.as_posix()}  ·  " if rel.parent not in (Path("."), Path(OUTPUT_DIR)) else ""
+            changed = dt.datetime.fromtimestamp(st.st_mtime).strftime("%d.%m.%Y %H:%M")
+            count = f"  ·  {index + 1} von {len(paths)}" if len(paths) > 1 else ""
+            self.info.setText(f"{where}{_size(st.st_size)}  ·  {changed}{count}")
+        except (OSError, ValueError):
+            self.info.setText("")
+        many = len(paths) > 1
+        self.prev_btn.setVisible(many)
+        self.next_btn.setVisible(many)
+        self.prev_btn.setEnabled(index > 0)
+        self.next_btn.setEnabled(index < len(paths) - 1)
 
-    def _row(self, path: Path) -> QWidget:
-        row = QFrame()
-        row.setObjectName("ResultFileRow")
-        lay = QHBoxLayout(row)
-        lay.setContentsMargins(12, 8, 8, 8)
-        lay.setSpacing(10)
-        lay.addWidget(label(ICONS.get(path.suffix.lower(), "📄"), "H3"))
-        texts = QVBoxLayout()
-        texts.setSpacing(0)
-        name = label(path.name)
-        name.setStyleSheet("font-weight: 600;")
-        texts.addWidget(name)
-        rel = path.relative_to(self.ws.root)
-        st = path.stat()
-        where = f"{rel.parent.as_posix()}  ·  " if rel.parent != Path(".") else ""
-        changed = dt.datetime.fromtimestamp(st.st_mtime).strftime("%d.%m.%Y %H:%M")
-        texts.addWidget(label(f"{where}{_size(st.st_size)}  ·  {changed}", "Faint"))
-        lay.addLayout(texts, 1)
-        open_btn = button("Öffnen", "ghost")
-        open_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
-        save_btn = button("Speichern unter …")
-        save_btn.clicked.connect(lambda: self.save_one(path))
-        lay.addWidget(open_btn)
-        lay.addWidget(save_btn)
-        return row
+    @staticmethod
+    def open_file(path: Path | None) -> None:
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     # ---- Speichern -----------------------------------------------------
-    def save_one(self, path: Path) -> None:
+    def save_one(self, path: Path | None) -> None:
+        if not path:
+            return
         suffix = path.suffix.lower()
         flt = f"{suffix[1:].upper()} (*{suffix});;Alle Dateien (*)" if suffix else "Alle Dateien (*)"
         target, _ = QFileDialog.getSaveFileName(self, "Datei speichern", str(Path.home() / path.name), flt)

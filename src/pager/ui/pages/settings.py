@@ -1,4 +1,4 @@
-"""Einstellungen: Walkthroughs verwalten, Übergabe (Copilot Chat / KI-Agent über ACP / CLI), Ablage."""
+"""Einstellungen: Workflows verwalten, Übergabe (Copilot Chat / KI-Agent über ACP / CLI), Ablage."""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ import shlex
 import sys
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QListWidget,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QListWidget,
     QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -17,8 +18,12 @@ from pager.config import BACKENDS, Settings, builtin_workflow_dir, user_workflow
 from pager.core import skills
 from pager.core.workflow import Workflow
 from pager.copilot import CopilotCliBackend
+from pager.ui import devmode
+from pager.ui.motion import ToggleSwitch
+from pager.ui.theme import RESOURCES
 from pager.ui.widgets.agent_setup import AgentSetupPanel
 from pager.ui.widgets.common import Banner, Card, button, label
+from pager.ui.widgets.setup_assistant import SetupAssistant
 
 MODEL_SUGGESTIONS = ["", "auto"]  # weitere Modell-IDs je nach Freigabe in eurer Copilot-Policy
 
@@ -49,18 +54,44 @@ class SettingsPage(QWidget):
         root.setSpacing(18)
 
         root.addWidget(label("Einstellungen", "H1"))
-        root.addWidget(label(f"Gespeichert in {Settings.file()}", "Faint"))
+        self.file_hint = label(f"Gespeichert in {Settings.file()}", "Faint")
+        root.addWidget(self.file_hint)
 
-        # ---- Walkthroughs -------------------------------------------------
+        # ---- Einrichtungsassistent ----------------------------------------
+        hero = QFrame()
+        hero.setObjectName("SetupHero")
+        hl = QHBoxLayout(hero)
+        hl.setContentsMargins(26, 22, 26, 22)
+        hl.setSpacing(20)
+        icon = QLabel()
+        pix = QPixmap(str(RESOURCES / "app-icon.png"))
+        if not pix.isNull():
+            ratio = self.devicePixelRatioF()
+            pix = pix.scaledToWidth(int(64 * ratio), Qt.SmoothTransformation)
+            pix.setDevicePixelRatio(ratio)
+            icon.setPixmap(pix)
+        hl.addWidget(icon, 0, Qt.AlignVCenter)
+        texts = QVBoxLayout()
+        texts.setSpacing(3)
+        texts.addWidget(label("PAGER einrichten", "H2"))
+        self.hero_text = label("", "Muted", wrap=True)
+        texts.addWidget(self.hero_text)
+        hl.addLayout(texts, 1)
+        self.setup_btn = button("Einrichtung starten", "large")
+        self.setup_btn.clicked.connect(self.open_assistant)
+        hl.addWidget(self.setup_btn, 0, Qt.AlignVCenter)
+        root.addWidget(hero)
+
+        # ---- Workflows -------------------------------------------------
         wfc = Card()
         head = QHBoxLayout()
         titles = QVBoxLayout()
         titles.setSpacing(2)
-        titles.addWidget(label("Walkthroughs", "H2"))
-        titles.addWidget(label("Eigene Walkthroughs anlegen und pflegen – ganz ohne YAML-Kenntnisse.",
+        titles.addWidget(label("Workflows", "H2"))
+        titles.addWidget(label("Eigene Workflows anlegen und pflegen – ganz ohne YAML-Kenntnisse.",
                                "Muted", wrap=True))
         head.addLayout(titles, 1)
-        new_btn = button("＋  Neuer Walkthrough", "primary")
+        new_btn = button("＋  Neuer Workflow", "primary")
         new_btn.clicked.connect(self.new_workflow)
         head.addWidget(new_btn, 0, Qt.AlignTop)
         wfc.body.addLayout(head)
@@ -70,7 +101,7 @@ class SettingsPage(QWidget):
         self.wf_list.itemDoubleClicked.connect(lambda _: self._emit_selected(self.edit_workflow))
         self.wf_list.itemSelectionChanged.connect(self._update_wf_buttons)
         wfc.body.addWidget(self.wf_list)
-        self.wf_empty = label("Noch keine Walkthroughs vorhanden. Lege mit „Neuer Walkthrough“ den ersten an "
+        self.wf_empty = label("Noch keine Workflows vorhanden. Lege mit „Neuer Workflow“ den ersten an "
                               "oder importiere eine YAML-Datei.", "Muted", wrap=True)
         wfc.body.addWidget(self.wf_empty)
         row = QHBoxLayout()
@@ -178,13 +209,15 @@ class SettingsPage(QWidget):
         sk.body.addWidget(label("Skills", "H2"))
         sk.body.addWidget(label(
             "Skills erweitern den KI-Agenten um eigenes Wissen und Abläufe. Wähle einen Ordner – PAGER sucht "
-            "darin und in allen Unterordnern nach Skills (Ordner mit einer SKILL.md) und stellt sie dem Agenten "
-            "bei jedem Lauf zur Verfügung. Gilt für „KI-Agent über ACP“ (Claude Code, GitHub Copilot CLI).",
+            "darin und in allen Unterordnern nach Skills (je Skill ein Ordner mit einer SKILL.md oder eine "
+            ".md-Datei mit YAML-Kopf „name“/„description“) und stellt sie dem Agenten bei jedem Lauf zur "
+            "Verfügung. Gilt für „KI-Agent über ACP“ (Claude Code, GitHub Copilot CLI).",
             "Muted", wrap=True))
         form = self._form(sk)
         self.skills_dir = QLineEdit()
         self.skills_dir.setPlaceholderText("leer = keine Skills")
-        form.addRow("Skill-Ordner", self._with_browse(self.skills_dir))
+        self.skills_dir.editingFinished.connect(self._skills_dir_changed)
+        form.addRow("Skill-Ordner", self._with_browse(self.skills_dir, on_pick=self._skills_dir_changed))
         self.skill_list = QListWidget()
         self.skill_list.setObjectName("WorkflowList")
         self.skill_list.setMinimumHeight(120)
@@ -211,15 +244,34 @@ class SettingsPage(QWidget):
         self.wf_dirs.setPlaceholderText(r"Ein Ordner pro Zeile, z. B. \\server\freigabe\PAGER")
         self.wf_dirs.setFixedHeight(80)
         form.addRow("Geteilte Ordner", self._with_hint(
-            self.wf_dirs, "Zusätzliche Ordner mit Walkthroughs (*.yaml), z. B. ein Netzlaufwerk des Teams."))
+            self.wf_dirs, "Zusätzliche Ordner mit Workflows (*.yaml), z. B. ein Netzlaufwerk des Teams."))
         self.runs_dir = QLineEdit()
         self.runs_dir.setPlaceholderText(str(Settings().runs_path))
         form.addRow("Verlauf", self._with_hint(
             self._with_browse(self.runs_dir), "Ordner für Prompts, Unterlagen und Ergebnisse der Läufe."))
-        self.show_examples = QCheckBox("Mitgelieferte Beispiel-Walkthroughs anzeigen")
-        form.addRow("Beispiele", self._with_hint(
-            self.show_examples, f"z. B. „Agent-Direktkontakt (Test)“ · {builtin_workflow_dir()}"))
+        self.show_examples = QCheckBox("Mitgelieferte Beispiel-Workflows anzeigen")
+        self.show_examples.setToolTip(str(builtin_workflow_dir()))
+        form.addRow("Beispiele", self._with_hint(self.show_examples, "z. B. „Agent-Direktkontakt (Test)“"))
         root.addWidget(store)
+
+        # ---- Entwicklermodus ---------------------------------------------------
+        dev = Card()
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        texts = QVBoxLayout()
+        texts.setSpacing(3)
+        texts.addWidget(label("Entwicklermodus", "H2"))
+        texts.addWidget(label(
+            "Zeigt bei jedem Vorgang ein Protokoll, auf der Überprüfungsseite die Prompt-Vorschau, im "
+            "Agent-Fenster die ACP-Rohdaten sowie die Auswahl der Freigaben. Im Einrichtungsassistenten "
+            "lässt sich zusätzlich der KI-Agent wählen.", "Muted", wrap=True))
+        row.addLayout(texts, 1)
+        self.dev_switch = ToggleSwitch()
+        self.dev_switch.setToolTip("Wird sofort übernommen")
+        self.dev_switch.toggled.connect(self._toggle_devmode)
+        row.addWidget(self.dev_switch, 0, Qt.AlignVCenter)
+        dev.body.addLayout(row)
+        root.addWidget(dev)
 
         foot = QHBoxLayout()
         self.save_banner = Banner()
@@ -233,7 +285,7 @@ class SettingsPage(QWidget):
 
         self.load()
 
-    # ---- Walkthroughs ---------------------------------------------------
+    # ---- Workflows ---------------------------------------------------
     def set_workflows(self, workflows: list[Workflow]):
         self.wf_list.clear()
         for wf in workflows:
@@ -287,17 +339,27 @@ class SettingsPage(QWidget):
         if found:
             info = f"{len(found)} Skill{'s' if len(found) != 1 else ''} gefunden."
         elif self.skills_dir.text().strip():
-            info = "In diesem Ordner wurden keine Skills (SKILL.md) gefunden."
+            info = ("In diesem Ordner wurden keine Skills gefunden – erwartet wird je Skill ein Ordner mit "
+                    "SKILL.md oder eine .md-Datei, die mit einem YAML-Kopf (---, name, description, ---) beginnt.")
         else:
             info = "Kein Skill-Ordner gewählt."
         self.skill_info.setText("\n".join([info, *notes]))
 
     def _rescan_skills(self):
-        folder = self.skills_dir.text().strip()
-        skills.refresh(folder)
+        skills.refresh(self.skills_dir.text().strip())
         self.show_skills()
-        if folder != self.settings.skills_dir:
-            self.save_banner.show_message("info", "Skill-Ordner geändert – zum Übernehmen „Speichern“ klicken.")
+
+    def _skills_dir_changed(self):
+        """Neuer Skill-Ordner: sofort einlesen und übernehmen (ohne „Speichern“)."""
+        folder = self.skills_dir.text().strip()
+        self._rescan_skills()
+        if folder == self.settings.skills_dir:
+            return
+        self.settings.skills_dir = folder
+        try:
+            self.settings.save()
+        except OSError as exc:
+            self.save_banner.show_message("error", f"Skill-Ordner konnte nicht gespeichert werden: {exc}")
 
     def _open_skills_folder(self):
         path = self.skills_dir.text().strip()
@@ -333,7 +395,7 @@ class SettingsPage(QWidget):
         lay.addWidget(label(hint, "Faint", wrap=True))
         return box
 
-    def _with_browse(self, edit: QLineEdit, file: bool = False) -> QWidget:
+    def _with_browse(self, edit: QLineEdit, file: bool = False, on_pick=None) -> QWidget:
         box = QWidget()
         lay = QHBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -347,9 +409,11 @@ class SettingsPage(QWidget):
                 path, _ = QFileDialog.getOpenFileName(self, "Programm wählen", "",
                                                       "Programme (*.exe *.cmd *.bat);;Alle Dateien (*)")
             else:
-                path = QFileDialog.getExistingDirectory(self, "Ordner wählen")
+                path = QFileDialog.getExistingDirectory(self, "Ordner wählen", edit.text().strip())
             if path:
                 edit.setText(path)
+                if on_pick:
+                    on_pick()
 
         btn.clicked.connect(pick)
         lay.addWidget(btn)
@@ -369,6 +433,10 @@ class SettingsPage(QWidget):
         self.runs_dir.setText(s.runs_dir)
         self.show_examples.setChecked(s.show_examples)
         self.skills_dir.setText(s.skills_dir)
+        self.dev_switch.blockSignals(True)
+        self.dev_switch.setChecked(s.developer_mode)
+        self.dev_switch.blockSignals(False)
+        self._update_hero()
         self.agent_panel.load()
         self.timeout.setValue(s.timeout_minutes)
         self.conn_banner.show_message("info", "")
@@ -416,6 +484,45 @@ class SettingsPage(QWidget):
         self.save_banner.show_message("success", "Einstellungen gespeichert.")
         self.saved.emit()
 
+    # ---- Einrichtungsassistent / Entwicklermodus -------------------------
+    def _update_hero(self):
+        s = self.settings
+        if s.setup_done and s.backend == "acp":
+            host = s.ghe_host.split("//")[-1] or "github.com"
+            self.hero_text.setText(f"Eingerichtet: {s.backend_label} über ACP · {host}. "
+                                   "Der Assistent führt erneut durch Verbindung und Test.")
+            self.setup_btn.setText("Erneut einrichten …")
+        else:
+            self.hero_text.setText("Verbinde PAGER in wenigen Schritten mit deinem KI-Agenten – "
+                                   "inklusive automatischem Verbindungstest.")
+            self.setup_btn.setText("Einrichtung starten")
+
+    def open_assistant(self):
+        dialog = SetupAssistant(self.settings, self.window())
+        dialog.completed.connect(self._assistant_done)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _assistant_done(self):
+        try:
+            self.settings.save()
+        except OSError as exc:
+            self.save_banner.show_message("error", f"Speichern fehlgeschlagen: {exc}")
+            return
+        self.load()
+        self.save_banner.show_message("success", "Einrichtung abgeschlossen und gespeichert.")
+        self.saved.emit()
+
+    def _toggle_devmode(self, on: bool):
+        """Entwicklermodus gilt sofort (ohne „Speichern“)."""
+        self.settings.developer_mode = on
+        try:
+            self.settings.save()
+        except OSError as exc:
+            self.save_banner.show_message("error", f"Entwicklermodus konnte nicht gespeichert werden: {exc}")
+        devmode.set_enabled(on)
+        self.saved.emit()
+
     # ---- Übergabe ------------------------------------------------------
     MODE_HINTS = {
         "chat": "PAGER kopiert den fertigen Prompt in die Zwischenablage und öffnet Copilot Chat. "
@@ -423,7 +530,7 @@ class SettingsPage(QWidget):
                 "Copilot Chat verfügbar ist.",
         "acp": "PAGER spricht über das Agent Client Protocol (ACP) direkt mit einem KI-Agenten: heute "
                "Claude Code, später die GitHub Copilot CLI. Antworten erscheinen live; Agent-Fenster in "
-               "Walkthroughs zeigen den rohen Output und erlauben direkte Nachrichten.",
+               "Workflows zeigen den rohen Output und erlauben direkte Nachrichten.",
         "copilot-cli": "Älterer Einzelaufruf „copilot -p …“ ohne ACP: kein Agent-Fenster, keine Rückfragen. "
                        "Für neue Einrichtungen „KI-Agent über ACP“ verwenden.",
         "demo": "Zum Ausprobieren: Antworten und Agent-Fenster werden simuliert, keine KI wird aufgerufen.",

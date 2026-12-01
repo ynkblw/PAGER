@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from pager.ui.motion import fade_in
+
 
 def repolish(widget: QWidget) -> None:
     widget.style().unpolish(widget)
@@ -52,7 +54,7 @@ def clear_layout(layout: QLayout) -> None:
 def hline() -> QFrame:
     line = QFrame()
     line.setFixedHeight(1)
-    line.setStyleSheet("background: #E1E5EE;")
+    line.setStyleSheet("background: #E5E5EA;")
     return line
 
 
@@ -84,10 +86,14 @@ class Banner(QFrame):
         self.show_message(kind, text)
 
     def show_message(self, kind: str, text: str) -> None:
+        appearing = bool(text) and self.isHidden() and self.parentWidget() is not None \
+            and self.parentWidget().isVisible()
         set_prop(self, "kind", kind)
         self.icon.setText(self.ICONS.get(kind, ""))
         self.text.setText(text)
         self.setVisible(bool(text))
+        if appearing:
+            fade_in(self, 240)
 
 
 class WheelScrollsPage(QObject):

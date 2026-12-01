@@ -51,7 +51,7 @@ class HistoryPage(QWidget):
 
         card = Card(margins=8)
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Datum", "Walkthrough", "Betreff", "Status"])
+        self.table.setHorizontalHeaderLabels(["Datum", "Workflow", "Betreff", "Status"])
         self.table.verticalHeader().hide()
         self.table.setShowGrid(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
