@@ -295,7 +295,7 @@ class WizardPage(QWidget):
     # ---- Formular ------------------------------------------------------
     def _build_step(self, step: Step):
         body = self.card.body
-        body.addWidget(label(step.title, "H1"))
+        body.addWidget(label(step.title, "H1", wrap=True))
         if step.description:
             body.addWidget(label(step.description.strip(), "Muted", wrap=True))
         body.addWidget(hline())
@@ -372,7 +372,7 @@ class WizardPage(QWidget):
         for i, step in enumerate(self._steps()[:-1]):
             body.addWidget(hline())
             head = QHBoxLayout()
-            head.addWidget(label(step.title, "H3"), 1)
+            head.addWidget(label(step.title, "H3", wrap=True), 1)
             edit = button("Bearbeiten", "link")
             edit.clicked.connect(lambda _=False, i=i: self._show(i))
             head.addWidget(edit)
@@ -431,7 +431,7 @@ class WizardPage(QWidget):
     def _build_agent_step(self, step: Step):
         body = self.card.body
         head = QHBoxLayout()
-        head.addWidget(label(step.title, "H1"), 1)
+        head.addWidget(label(step.title, "H1", wrap=True), 1)
         head.addWidget(label("💬 Agent-Fenster", "Chip"), 0, Qt.AlignVCenter)
         body.addLayout(head)
         if step.description:

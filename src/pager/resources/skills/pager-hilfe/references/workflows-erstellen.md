@@ -69,7 +69,7 @@ Ein Schritt, in dem der Nutzer direkt mit dem Agenten schreibt. Voraussetzung: �
 | Feld | Bedeutung | YAML (`agent:`) |
 |---|---|---|
 | Startnachricht | erste Nachricht; Bausteine wie in der Prompt-Vorlage; leer = Nutzer beginnt | `prompt` |
-| Verhalten | „Startnachricht beim Öffnen automatisch senden“ / „„Weiter“ erst nach einer Antwort des Agenten“ | `auto_start`, `require_reply` |
+| Verhalten | „Automatisch senden“ (Startnachricht beim Öffnen senden) / „„Weiter“ erst nach Antwort“ (erst weiter, wenn der Agent geantwortet hat) | `auto_start`, `require_reply` |
 | Anzeige | Statuszeile, Modus/Modell-Wahl, Gedanken, Werkzeugaufrufe, Plan, Systemhinweise, Eingabefeld | `show_status`, `show_controls`, `show_thoughts`, `show_tools`, `show_plan`, `show_system`, `show_input` |
 | Eingabehinweis | grauer Text im leeren Eingabefeld | `placeholder` |
 | Sichtbarkeit | Bedingung | `show_if` (am Schritt) |

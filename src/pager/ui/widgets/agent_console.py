@@ -23,7 +23,7 @@ from pager.agent.events import (
 from pager.agent.session import AgentSession, Transcript
 from pager.core.workflow import AgentStepConfig
 from pager.ui import devmode
-from pager.ui.widgets.common import button, clear_layout, label, set_prop
+from pager.ui.widgets.common import FlowLayout, button, clear_layout, label, set_prop
 
 STOP_REASONS = {
     "end_turn": "", "cancelled": "abgebrochen", "max_tokens": "Antwortlänge erreicht",
@@ -371,34 +371,36 @@ class AgentConsole(QWidget):
         head.addWidget(self.login_btn)
         root.addLayout(head)
 
-        # Werkzeugleiste: Modus/Modell (falls vom Agenten angeboten), Rohdaten
-        tools = QHBoxLayout()
-        tools.setSpacing(8)
-        self.mode_label = label("Modus", "Faint")
-        tools.addWidget(self.mode_label)
+        # Werkzeugleiste: Modus/Modell (falls vom Agenten angeboten), Rohdaten – bricht bei schmalem Fenster um
+        self.tools_row = QWidget()
+        tools = FlowLayout(self.tools_row, spacing=8)
+
+        def pair(text: str, combo: QComboBox) -> tuple[QLabel, QWidget]:
+            box = QWidget()
+            lay = QHBoxLayout(box)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(8)
+            lbl = label(text, "Faint")
+            lay.addWidget(lbl)
+            lay.addWidget(combo)
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+            box.hide()
+            tools.addWidget(box)
+            return lbl, box
+
         self.mode = QComboBox()
         self.mode.setToolTip("Modus des Agenten (vom Agenten angeboten)")
         self.mode.activated.connect(self._on_mode)
-        tools.addWidget(self.mode)
-        self.model_label = label("Modell", "Faint")
-        tools.addWidget(self.model_label)
         self.model = QComboBox()
         self.model.setToolTip("Modell (vom Agenten angeboten)")
         self.model.activated.connect(self._on_model)
-        tools.addWidget(self.model)
-        for combo in (self.mode, self.model):
-            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            combo.setMinimumContentsLength(12)
-        for w in (self.mode_label, self.mode, self.model_label, self.model):
-            w.hide()
-        tools.addStretch()
+        self.mode_label, self.mode_box = pair("Modus", self.mode)
+        self.model_label, self.model_box = pair("Modell", self.model)
         self.raw_btn = button("{ }  Rohdaten", "ghost", "Entwicklermodus: ACP-Protokoll (JSON-RPC) ein-/ausblenden")
         self.raw_btn.setCheckable(True)
         self.raw_btn.toggled.connect(self._toggle_raw)
         tools.addWidget(self.raw_btn)
-        self.tools_row = QWidget()
-        self.tools_row.setLayout(tools)
-        tools.setContentsMargins(0, 0, 0, 0)
         root.addWidget(self.tools_row)
         for w in (self.dot, self.status, self.agent_chip):
             w.setVisible(cfg.show_status and w is not self.agent_chip)
@@ -706,15 +708,13 @@ class AgentConsole(QWidget):
         if info.modes:
             self.mode.setCurrentIndex(max(0, self.mode.findData(info.current_mode)))
         show = len(info.modes) > 1 and self.cfg.show_controls
-        self.mode.setVisible(show)
-        self.mode_label.setVisible(show)
+        self.mode_box.setVisible(show)
         self._fill_model(info.config_options)
 
     def _fill_model(self, config_options: list[dict]) -> None:
         opt = next((o for o in config_options if o.get("category") == "model" and o.get("type") == "select"), None)
         if not opt or not opt.get("options"):
-            self.model.hide()
-            self.model_label.hide()
+            self.model_box.hide()
             return
         self.model.blockSignals(True)
         self.model.clear()
@@ -728,8 +728,7 @@ class AgentConsole(QWidget):
         self.model.setProperty("config_id", opt.get("id"))
         self.model.blockSignals(False)
         show = self.model.count() > 1 and self.cfg.show_controls
-        self.model.setVisible(show)
-        self.model_label.setVisible(show)
+        self.model_box.setVisible(show)
 
     # ==================================================================
     # Darstellung

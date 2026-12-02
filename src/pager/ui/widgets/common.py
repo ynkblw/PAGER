@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QSize, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QComboBox, QFormLayout, QFrame,
@@ -31,6 +31,83 @@ def label(text: str = "", name: str | None = None, wrap: bool = False, rich: boo
         lbl.setWordWrap(True)
     lbl.setTextFormat(Qt.RichText if rich else Qt.PlainText)
     return lbl
+
+
+class FlowLayout(QLayout):
+    """Layout, das Elemente wie Text umbricht (für Variablen-Chips)."""
+
+    def __init__(self, parent: QWidget | None = None, spacing: int = 6, centered: bool = False):
+        super().__init__(parent)
+        self.centered = centered  # Zeilen mittig ausrichten
+        self._items = []
+        self._spacing = spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._layout(QRect(0, 0, width, 0), dry=True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._layout(rect, dry=False)
+
+    def sizeHint(self):
+        """Wunschgröße: alle Elemente in einer Zeile (bricht erst um, wenn der Platz fehlt)."""
+        items = [i for i in self._items if i.widget() is None or not i.widget().isHidden()]
+        if not items:
+            return QSize(0, 0)
+        hints = [i.sizeHint().expandedTo(i.minimumSize()) for i in items]
+        return QSize(sum(h.width() for h in hints) + self._spacing * (len(hints) - 1),
+                     max(h.height() for h in hints))
+
+    def minimumSize(self):
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _layout(self, rect: QRect, dry: bool) -> int:
+        rows: list[list] = [[]]
+        x, line_w = rect.x(), 0
+        for item in self._items:
+            if item.widget() is not None and item.widget().isHidden():
+                continue
+            hint = item.sizeHint().expandedTo(item.minimumSize())
+            if x + hint.width() > rect.right() + 1 and rows[-1]:
+                rows.append([])
+                x = rect.x()
+            rows[-1].append((item, hint))
+            x += hint.width() + self._spacing
+        y = rect.y()
+        for row in rows:
+            if not row:
+                continue
+            width = sum(h.width() for _, h in row) + self._spacing * (len(row) - 1)
+            x = rect.x() + (max(0, rect.width() - width) // 2 if self.centered else 0)
+            line_h = max(h.height() for _, h in row)
+            for item, hint in row:
+                if not dry:
+                    item.setGeometry(QRect(QPoint(x, y), hint))
+                x += hint.width() + self._spacing
+            y += line_h + self._spacing
+        return max(0, y - self._spacing - rect.y())
 
 
 class FlexLabel(QLabel):

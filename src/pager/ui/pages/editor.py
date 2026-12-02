@@ -96,7 +96,7 @@ class _FormPage(QWidget):
         self.lay.setContentsMargins(0, 0, 0, 0)
         self.lay.setSpacing(16)
         self.card = Card(spacing=16, margins=26)
-        self.title = label(title, "H1")
+        self.title = label(title, "H1", wrap=True)
         self.subtitle = FlexLabel(subtitle, "Muted")  # kurz, bricht bei schmalem Fenster um
         self.help_btn = HelpButton(help_text, title)
         self.help_btn.setVisible(bool(help_text))
@@ -330,24 +330,24 @@ class StepForm(_FormPage):
         ol = QVBoxLayout(opts)
         ol.setContentsMargins(0, 0, 0, 0)
         ol.setSpacing(6)
-        self.auto_start = QCheckBox("Startnachricht beim Öffnen automatisch senden")
-        self.require_reply = QCheckBox("„Weiter“ erst nach einer Antwort des Agenten")
+        # kurze Texte (Checkboxen brechen nicht um), ausführlich im Tooltip
+        self.auto_start = QCheckBox("Automatisch senden")
+        self.auto_start.setToolTip("Startnachricht beim Öffnen des Agent-Fensters automatisch senden")
+        self.require_reply = QCheckBox("„Weiter“ erst nach Antwort")
+        self.require_reply.setToolTip("„Weiter“ ist erst möglich, wenn der Agent mindestens einmal geantwortet hat")
         for w in (self.auto_start, self.require_reply):
             ol.addWidget(w)
         self.agent_opts_row = _row(self.form, "Verhalten", opts)
 
         # Anzeige: Bestandteile des Agent-Fensters ein-/ausblenden
         disp = QWidget()
-        grid = QGridLayout(disp)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(6)
+        grid = FlowLayout(disp, spacing=12)  # bricht bei schmalem Fenster um
         self.display_checks: dict[str, QCheckBox] = {}
         for i, (key, text, hint) in enumerate(A.AGENT_DISPLAY):
             box = QCheckBox(text)
             box.setToolTip(hint)
             box.toggled.connect(lambda v, k=key: self._set_agent(k, v))
-            grid.addWidget(box, i // 2, i % 2)
+            grid.addWidget(box)
             self.display_checks[key] = box
         self.agent_display_row = _row(
             self.form, "Anzeige", disp, "Was das Agent-Fenster zeigt.",
@@ -484,7 +484,7 @@ class QuestionForm(_FormPage):
         self.draft: dict = {}
 
         self.qtype = type_combo()
-        self.type_hint = label("", "Faint")
+        self.type_hint = FlexLabel("", "Faint")  # bricht bei schmalem Fenster um
         type_box = QWidget()
         tl = QVBoxLayout(type_box)
         tl.setContentsMargins(0, 0, 0, 0)
@@ -496,7 +496,8 @@ class QuestionForm(_FormPage):
         self.qlabel = QLineEdit()
         self.qlabel.setPlaceholderText("z. B. Wie viele Stück werden pro Jahr benötigt?")
         _row(self.form, "Frage *", self.qlabel)
-        self.required = QCheckBox("Pflichtfeld – muss ausgefüllt werden")
+        self.required = QCheckBox("Pflichtfeld")
+        self.required.setToolTip("Muss ausgefüllt werden, bevor es weitergeht")
         _row(self.form, "", self.required)
         self.help = QLineEdit()
         self.help.setPlaceholderText("Optionaler Hinweis unter der Frage")

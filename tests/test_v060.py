@@ -300,6 +300,16 @@ def test_window_is_responsive(qapp):
         qapp.processEvents()
     scroll = win.settings_page.findChild(type(win.editor.scroll))
     assert scroll.horizontalScrollBar().maximum() == 0, "Einstellungen zu breit: " + _widest(win.settings_page)
+    # Workflow (Fragen, Agent-Fenster, Überprüfung)
+    wf = next(iter(win.workflows.values()))
+    win.start_workflow(wf)
+    for i in range(len(win.wizard._steps())):
+        win.wizard._show(i, animate=False)
+        for _ in range(30):
+            qapp.processEvents()
+        assert win.wizard.scroll.horizontalScrollBar().maximum() == 0, \
+            f"Workflow-Schritt {i + 1} zu breit: " + _widest(win.wizard.card)
+    win.wizard.discard_agent_context()
     win.resize(1300, 820)
     _wait(qapp, lambda: not win.sidebar.compact, 3)
     assert win.sidebar.width() == win.sidebar.WIDE
