@@ -1,3 +1,15 @@
+## Neu in 0.6.0
+
+- **Einführung:** *Einstellungen → PAGER einrichten → Einführung starten* erklärt PAGER im Apple-Stil, richtet die Verbindung ein (bestehende behalten, KI-Agent verbinden oder Demo-Modus) und begleitet dich mit Hinweisen oben auf jeder Seite durch deinen ersten Workflow.
+- **Feste Dateien:** Im Workflow-Editor unter *Allgemein → Feste Dateien* lassen sich Dateien hinterlegen (z. B. Vorlage, Norm, Preisliste), die bei jedem Lauf automatisch an den Agenten gehen.
+- **KI-Modell je Workflow:** Unter *Allgemein → KI-Modell* bekommt ein Workflow ein festes Modell (z. B. `sonnet`). Leer = Modell aus den Einstellungen.
+- **Große PDFs:** PDFs mit mehr als 100 Seiten zerlegt vor dem eigentlichen Auftrag ein eigener Hilfs-Agent vollständig und ohne Auslassungen in Markdown-Teile. Der Agent bekommt danach alle Teile zusammen mit der Vorlage.
+- **Chat-Verlauf:** Mit **☰** im Chat frühere Chats durchsuchen, öffnen, weiterschreiben und löschen.
+- **Einheitliche Dateinamen:** Ergebnis-Dateien heißen jetzt `Workflow_Datum_ATLai.endung`, z. B. `Lieferantenbewertung_2026-12-01_ATLai.pdf`.
+- **Frei skalierbares Fenster:** PAGER lässt sich bis 760 × 540 Pixel verkleinern. Die Seitenleiste wird dann kompakt, Formulare und Hinweise passen sich an – nichts wird mehr abgeschnitten.
+- **Mausrad:** Scrollt immer die Seite und verstellt keine Zahlen-, Datums- oder Auswahlfelder mehr.
+- **Zeitlimit:** Die maximale Laufzeit eines Workflows ist nur noch im Entwicklermodus einstellbar.
+
 ## Neu in 0.5.0
 
 - **Chat:** Neuer Eintrag in der Seitenleiste (über den Einstellungen) – frei mit dem KI-Agenten schreiben, im Stil der Claude-Desktop-App. Mit Anhängen (**+** oder Drag & Drop), Rückfragen und Freigaben direkt über dem Eingabefeld, Stopp-Knopf und „Kopieren“ unter jeder Antwort. Voraussetzung: „KI-Agent über ACP“ oder Demo-Modus.
