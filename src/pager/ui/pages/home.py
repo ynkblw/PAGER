@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 from pager.core.workflow import Workflow, WorkflowLoadError
 from pager.ui.motion import HoverLift
 from pager.ui.theme import shadow
+from pager.ui.widgets.intro import CoachBanner
 from pager.ui.widgets.common import Banner, Card, button, clear_layout, label
 
 
@@ -111,6 +112,8 @@ class HomePage(QWidget):
         head.addWidget(label("Workflows", "H1"))
         lay.addLayout(head)
 
+        self.coach = CoachBanner()  # Hinweis der Einführung
+        lay.addWidget(self.coach)
         self.banner = Banner("warning")
         lay.addWidget(self.banner)
 

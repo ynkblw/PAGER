@@ -15,19 +15,22 @@ from PySide6.QtWidgets import (
 )
 
 from pager.config import Settings
-from pager.core import skills
+from pager.core import pdfsplit, skills
 from pager.lessons import provision as lessons_provision
 from pager.copilot import BackendError, RunCancelled, RunRequest, create_backend
-from pager.core.prompting import completion_summary, prepare_prompt
+from pager.agent.profiles import AgentSetupError, create_session
+from pager.copilot.acp_backend import AgentRunHandle
+from pager.core.prompting import completion_summary, missing_fixed_files, prepare_prompt
 from pager.core.workflow import Workflow
-from pager.core.workspace import ANSWER_FILE, PROMPT_FILE, RunWorkspace
+from pager.core.workspace import ANSWER_FILE, PROMPT_FILE, RunWorkspace, result_name
 from pager.ui.markdown_view import CSS as MARKDOWN_CSS
 from pager.ui.markdown_view import to_html
 from pager.ui.theme import shadow
 from pager.agent.events import QuestionRequest
 from pager.ui.widgets.agent_console import PermissionPanel, QuestionPanel
 from pager.ui.widgets.activity import ActivityLog
-from pager.ui.widgets.common import Banner, Card, button, label
+from pager.ui.widgets.intro import CoachBanner
+from pager.ui.widgets.common import Banner, Card, ElideLabel, button, label
 from pager.ui.widgets.result_files import ResultFilesPanel
 from pager.ui.widgets.working_view import WorkingView
 
@@ -46,7 +49,8 @@ class RunWorker(QObject):
     def __init__(self, settings: Settings, wf: Workflow, answers: dict[str, Any], ws: RunWorkspace,
                  session=None):
         super().__init__()
-        self.settings, self.wf, self.answers, self.ws = settings, wf, answers, ws
+        self.settings = settings.with_model(wf.model)  # festes Modell des Workflows (falls gesetzt)
+        self.wf, self.answers, self.ws = wf, answers, ws
         self.session = session  # laufende Agent-Sitzung aus dem Agent-Fenster (optional)
         self.handle = None
         self._cancel_requested = False
@@ -56,7 +60,17 @@ class RunWorker(QObject):
         try:
             self.status.emit("Unterlagen werden aufbereitet …")
             self.ws.output_dir.mkdir(parents=True, exist_ok=True)
-            prompt, attachments = prepare_prompt(self.wf, self.answers, output_dir=self.ws.output_dir)
+            for path in missing_fixed_files(self.wf):
+                self.warning.emit(f"Feste Datei des Workflows nicht gefunden: {path}")
+            if self.wf.fixed_files:
+                self.log.emit(f"Feste Dateien: {len(self.wf.fixed_files) - len(missing_fixed_files(self.wf))} "
+                              "werden mitgegeben")
+            if self.wf.model:
+                self.log.emit(f"Modell des Workflows: {self.wf.model}")
+            self.ws.copy_inputs(self.wf, self.answers)
+            split = self._split_large_pdfs()
+            prompt, attachments = prepare_prompt(self.wf, self.answers, output_dir=self.ws.output_dir,
+                                                 split=split)
             for w in self.ws.prepare(self.wf, self.answers, prompt, attachments):
                 self.warning.emit(w)
             embedded = sum(1 for a in attachments if a.embedded)
@@ -109,6 +123,56 @@ class RunWorker(QObject):
         except Exception as exc:  # noqa: BLE001 – unerwartete Fehler sichtbar machen
             self.failed.emit(f"Unerwarteter Fehler: {type(exc).__name__}: {exc}")
 
+    def _split_large_pdfs(self) -> dict:
+        """Große PDFs (> 100 Seiten) vorab in Markdown-Teile zerlegen – je PDF ein Hilfs-Agent mit eigener
+        Sitzung (eigener Kontext). Fehlende Teile ergänzt PAGER aus dem Rohtext."""
+        jobs = pdfsplit.plan(self.ws.root, self.wf, self.answers)
+        if not jobs:
+            return {}
+        agent = self.settings.backend in ("acp", "demo")
+        for i, job in enumerate(jobs, 1):
+            if self._cancel_requested:
+                raise RunCancelled()
+            self.status.emit(f"Große PDF wird zerlegt: {job.name} ({job.pages} Seiten, {len(job.parts)} Teile)"
+                             + (f" · {i}/{len(jobs)}" if len(jobs) > 1 else ""))
+            self.log.emit(f"{job.name}: {job.pages} Seiten > {pdfsplit.LARGE_PDF_PAGES} → "
+                          f"{len(job.parts)} Markdown-Teile in {job.folder}/")
+            pages = pdfsplit.write_raw_text(job, self.ws.root)
+            if pages < job.pages:
+                self.log.emit(f"{job.name}: auf {job.pages - pages} Seiten kein Text erkennbar (evtl. gescannt)")
+            if agent:
+                self._run_split_agent(job)
+            filled = pdfsplit.fill_missing(job, self.ws.root)
+            if filled and agent and self.settings.backend != "demo":
+                self.warning.emit(f"{job.name}: {len(filled)} von {len(job.parts)} Teilen hat der Hilfs-Agent nicht "
+                                  "geschrieben – PAGER hat sie aus dem extrahierten Text ergänzt.")
+            elif filled:
+                self.log.emit(f"{job.name}: {len(filled)} Teile aus dem extrahierten Text erstellt")
+        return pdfsplit.split_map(jobs)
+
+    def _run_split_agent(self, job) -> None:
+        try:
+            session = create_session(self.settings, self.ws.root,
+                                     {"project": self.wf.name, "session": f"{self.ws.root.name}/pdf"})
+        except AgentSetupError as exc:
+            self.log.emit(f"Hilfs-Agent nicht verfügbar: {exc}")
+            return
+        handle = AgentRunHandle(session, pdfsplit.task_prompt(job), max(1, self.settings.timeout_minutes) * 60,
+                                owned=True)
+        handle.permission_handler = self.permission.emit
+        handle.activity_handler = self.activity.emit
+        handle.log_handler = lambda text: self.log.emit(f"Hilfs-Agent: {text}")
+        self.handle = handle
+        try:
+            for _ in handle.stream():
+                pass  # Antworttext des Hilfs-Agenten wird nicht angezeigt
+        except BackendError as exc:
+            self.log.emit(f"Hilfs-Agent: {exc}")
+        finally:
+            self.handle = None
+        if self._cancel_requested:
+            raise RunCancelled()
+
     def cancel(self):
         self._cancel_requested = True
         if self.handle:
@@ -117,6 +181,7 @@ class RunWorker(QObject):
 
 class RunPage(QWidget):
     running_changed = Signal(bool)
+    finished_state = Signal(str)  # done | failed | cancelled (für die Einführung)
     new_run = Signal()
     edit_answers = Signal(object, dict)  # Workflow, Antworten
 
@@ -145,8 +210,8 @@ class RunPage(QWidget):
         head.addWidget(self.icon)
         titles = QVBoxLayout()
         titles.setSpacing(0)
-        self.title = label("", "H2")
-        self.status = label("", "Muted")
+        self.title = ElideLabel("", "H2")
+        self.status = ElideLabel("", "Muted")
         titles.addWidget(self.title)
         titles.addWidget(self.status)
         head.addLayout(titles, 1)
@@ -156,6 +221,8 @@ class RunPage(QWidget):
         self.cancel_btn.clicked.connect(self.cancel)
         head.addWidget(self.cancel_btn)
         root.addLayout(head)
+        self.coach = CoachBanner()  # Hinweis der Einführung
+        root.addWidget(self.coach)
 
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
@@ -291,7 +358,7 @@ class RunPage(QWidget):
             status="done", backend=self.settings.backend, result_mode=wf.result_mode, final_request=False,
             answers=answers, title=self._run_title(wf, answers), result_file=result.name,
         )
-        files = ws.result_files()
+        files = ws.apply_result_names(wf.name)
         ws.write_meta(files=[f.relative_to(ws.root).as_posix() for f in files])
         self.show_existing(ws, wf, ws.read_meta())
         n = len(files)
@@ -304,6 +371,7 @@ class RunPage(QWidget):
         else:
             self.status.setText("Abgeschlossen · ohne abschließenden Auftrag an den Agenten")
             self.banner.show_message("success", "Workflow abgeschlossen.")
+        self.finished_state.emit("done")
 
     def show_existing(self, ws: RunWorkspace, wf: Workflow | None, meta: dict[str, Any]):
         """Zeigt einen früheren Lauf aus dem Verlauf an."""
@@ -360,7 +428,7 @@ class RunPage(QWidget):
             # Chat-Antwort nur ablegen (Nachvollziehbarkeit), angezeigt werden die Dateien
             self.ws.write_result(self.text, ANSWER_FILE)
             self.ws.write_meta(status="done", result_file=ANSWER_FILE, duration_s=duration)
-            files = self.ws.result_files()
+            files = self.ws.apply_result_names(self.wf.name)
             self.ws.write_meta(files=[f.relative_to(self.ws.root).as_posix() for f in files])
             n = len(files)
             self.status.setText(f"Fertig · {n} Datei{'en' if n != 1 else ''} erstellt")
@@ -371,16 +439,18 @@ class RunPage(QWidget):
             elif not self.warnings:
                 self.banner.show_message("success", f"{who} hat {n} Datei{'en' if n != 1 else ''} erstellt.")
             self._finish()
+            self.finished_state.emit("done")
             return
         result = self.ws.write_result(self.text, self.wf.output_name)
         self.ws.write_meta(status="done", result_file=result.name, duration_s=duration)
-        files = self.ws.result_files()  # erst nach result_file, damit ergebnis.md nicht mitzählt
+        files = self.ws.apply_result_names(self.wf.name)  # erst nach result_file (ergebnis.md zählt nicht mit)
         self.ws.write_meta(files=[f.relative_to(self.ws.root).as_posix() for f in files])
         extra = f" · {len(files)} Datei{'en' if len(files) != 1 else ''} erstellt" if files else ""
         self.status.setText(f"Fertig · Ergebnis gespeichert unter {result.name}{extra}")
         if not self.warnings:
             self.banner.show_message("success", f"{who} hat geantwortet.")
         self._finish()
+        self.finished_state.emit("done")
 
     def _on_failed(self, message: str):
         self.activity.note(f"Fehlgeschlagen: {message}", "✕")
@@ -389,6 +459,7 @@ class RunPage(QWidget):
         self.status.setText("Fehlgeschlagen")
         self.banner.show_message("error", message)
         self._finish()
+        self.finished_state.emit("failed")
 
     def _on_cancelled(self):
         self.activity.note("Abgebrochen", "■")
@@ -397,6 +468,7 @@ class RunPage(QWidget):
         self.status.setText("Abgebrochen")
         self.banner.show_message("warning", "Der Lauf wurde abgebrochen.")
         self._finish()
+        self.finished_state.emit("cancelled")
 
     def _finish(self):
         self.clock.stop()
@@ -486,8 +558,11 @@ class RunPage(QWidget):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.ws.root)))
 
     def _suggest(self, suffix: str) -> str:
-        name = Path(self.wf.output_name if self.wf else "ergebnis.md").with_suffix(suffix).name
-        return str(self.ws.root / name) if self.ws else name
+        """Dateiname nach der Regel <Workflow>_<Datum>_ATLai.<endung> (Datum des Laufs)."""
+        workflow = self.wf.name if self.wf else (self.ws.read_meta().get("workflow_name", "") if self.ws else "")
+        day = self.ws.run_date() if self.ws else dt.date.today()
+        name = result_name(workflow, day, suffix)
+        return str(Path.home() / name)
 
     def save_markdown(self):
         path, _ = QFileDialog.getSaveFileName(self, "Ergebnis speichern", self._suggest(".md"),

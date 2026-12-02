@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QSize, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractScrollArea, QComboBox, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QPushButton,
-    QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+    QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QComboBox, QFormLayout, QFrame,
+    QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLayout, QPushButton,
+    QScrollBar, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
 from pager.ui.motion import fade_in
@@ -30,6 +31,84 @@ def label(text: str = "", name: str | None = None, wrap: bool = False, rich: boo
         lbl.setWordWrap(True)
     lbl.setTextFormat(Qt.RichText if rich else Qt.PlainText)
     return lbl
+
+
+class FlexLabel(QLabel):
+    """Kurzer Text, der am liebsten in einer Zeile steht, bei wenig Platz aber umbricht – statt
+    abgeschnitten zu werden oder das Fenster breiter zu zwingen (responsives Layout)."""
+
+    def __init__(self, text: str = "", name: str | None = None):
+        super().__init__(text)
+        if name:
+            self.setObjectName(name)
+        self.setTextFormat(Qt.PlainText)
+        self.setWordWrap(True)
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        lines = self.text().splitlines() or [""]
+        m = self.contentsMargins()
+        width = max(self.fontMetrics().horizontalAdvance(line) for line in lines) + m.left() + m.right() + 2
+        return QSize(width, max(hint.height(), self.heightForWidth(width)))
+
+
+class ElideLabel(QLabel):
+    """Einzeiliger Text, der bei wenig Platz mit „…“ gekürzt wird (voller Text als Tooltip)."""
+
+    def __init__(self, text: str = "", name: str | None = None):
+        super().__init__()
+        if name:
+            self.setObjectName(name)
+        self.setTextFormat(Qt.PlainText)
+        self._full = ""
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 – Qt-Name
+        self._full = text or ""
+        self.setToolTip(self._full if "\n" not in self._full else "")
+        self._elide()
+
+    def text(self) -> str:
+        return self._full
+
+    def _elide(self) -> None:
+        shown = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(self.width(), 10))
+        super().setText(shown if self.width() > 10 else self._full)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.fontMetrics().horizontalAdvance(self._full) + 4, super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(min(60, self.sizeHint().width()), super().minimumSizeHint().height())
+
+
+class ShrinkableCombos(QObject):
+    """Auswahllisten mit sehr langen Einträgen dürfen schmaler werden als ihr längster Eintrag
+    (die aufgeklappte Liste zeigt weiterhin alles). Einmal für die Anwendung installieren."""
+
+    LIMIT = 300
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Polish and isinstance(obj, QComboBox) \
+                and obj.sizeAdjustPolicy() == QComboBox.AdjustToContentsOnFirstShow \
+                and obj.sizeHint().width() > self.LIMIT:
+            obj.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            obj.setMinimumContentsLength(16)
+            obj.view().setMinimumWidth(obj.sizeHint().width())
+        return False
+
+
+def adapt_forms(root: QWidget, narrow: bool) -> None:
+    """Formulare unter ``root``: bei wenig Platz steht die Beschriftung über dem Feld statt daneben."""
+    policy = QFormLayout.WrapAllRows if narrow else QFormLayout.DontWrapRows
+    for form in root.findChildren(QFormLayout):
+        if form.rowWrapPolicy() != policy:
+            form.setRowWrapPolicy(policy)
 
 
 def button(text: str, variant: str | None = None, tooltip: str = "") -> QPushButton:
@@ -129,10 +208,9 @@ def with_help(widget: QWidget, text: str, title: str = "") -> QWidget:
 
 def hint(text: str, help_text: str = "", title: str = "") -> QWidget:
     """Kurze graue Erklärung, auf Wunsch mit „?“ für die ausführliche Fassung."""
-    lbl = label(text, "Faint", wrap=True)
+    lbl = FlexLabel(text, "Faint")  # eine Zeile, bricht bei schmalem Fenster um
     if not help_text:
         return lbl
-    lbl.setWordWrap(False)  # kurze Zeile, „?“ direkt dahinter
     box = QWidget()
     lay = QHBoxLayout(box)
     lay.setContentsMargins(0, 0, 0, 0)
@@ -182,14 +260,19 @@ class Banner(QFrame):
 
 
 class WheelScrollsPage(QObject):
-    """Mausrad über einer Auswahlliste (QComboBox) blättert die Seite statt den Wert zu ändern.
+    """Mausrad über Eingabefeldern mit Werten blättert immer die Seite – es verstellt nie den Wert.
 
-    Wird einmal für die ganze Anwendung installiert (``app.installEventFilter``). Die geöffnete
-    Liste einer Auswahl lässt sich weiterhin mit dem Mausrad durchblättern.
+    Betrifft Auswahllisten (QComboBox), Zahlenfelder (QSpinBox, QDoubleSpinBox), Datumsfelder (QDateEdit)
+    und Schieberegler (QSlider). Wird einmal für die ganze Anwendung installiert
+    (``app.installEventFilter``). Die geöffnete Liste einer Auswahl lässt sich weiterhin mit dem
+    Mausrad durchblättern. Liegt das Feld in keiner scrollbaren Seite, passiert nichts.
     """
 
+    GUARDED = (QComboBox, QAbstractSpinBox, QAbstractSlider)
+
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Wheel and isinstance(obj, QComboBox):
+        if event.type() == QEvent.Wheel and isinstance(obj, self.GUARDED) \
+                and not isinstance(obj, QScrollBar):
             area = obj.parentWidget()
             while area is not None and not isinstance(area, QAbstractScrollArea):
                 area = area.parentWidget()
@@ -198,5 +281,5 @@ class WheelScrollsPage(QObject):
                 if event.angleDelta().x() and not event.angleDelta().y():
                     bar = area.horizontalScrollBar()
                 QCoreApplication.sendEvent(bar, event)
-            return True  # die Auswahl selbst bekommt das Mausrad nie
+            return True  # das Feld selbst bekommt das Mausrad nie
         return False

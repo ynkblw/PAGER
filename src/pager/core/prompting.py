@@ -9,7 +9,7 @@ sodass er 1:1 in Copilot Chat eingefügt werden kann – ohne Zugriff auf lokale
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,8 @@ from pager.core.extract import extract_text
 from pager.core.workflow import Step, Workflow, agent_display, as_list
 
 INPUT_DIR = "eingaben"
+FIXED_KEY = "_fest"  # Unterordner in eingaben/ für die festen Dateien des Workflows (keine Frage-ID möglich)
+FIXED_LABEL = "Feste Unterlagen"
 HELPER_DIR = "hilfsdateien"  # Skripte und Zwischenstände des Agenten (nie angezeigt)
 MAX_ATTACHMENT_CHARS = 40_000  # je Datei
 LONG_PROMPT_CHARS = 100_000  # ab hier warnen (Chat-Eingaben sind begrenzt)
@@ -94,41 +96,68 @@ class Attachment:
     text: str | None = None  # None = nicht einbettbar → im Chat manuell anhängen
     truncated: bool = False
     error: str = ""
+    # Große PDF, die ein Hilfs-Agent vorab in Markdown-Teile zerlegt hat: [(Pfad im Arbeitsordner, Seiten)]
+    parts: list[tuple[str, str]] = field(default_factory=list)
+    pages: int = 0
 
     @property
     def embedded(self) -> bool:
         return self.text is not None
 
+    @property
+    def split(self) -> bool:
+        return bool(self.parts)
 
-def file_targets(workflow: Workflow, answers: dict[str, Any]) -> dict[str, list[tuple[Path, str]]]:
-    """Zielpfade der hochgeladenen Dateien im Arbeitsordner: ``{frage_id: [(quelle, rel_pfad)]}``."""
+
+def file_label(workflow: Workflow, key: str) -> str:
+    """Beschriftung einer Datei-Gruppe: Fragetext bzw. „Feste Unterlagen“."""
+    return FIXED_LABEL if key == FIXED_KEY else workflow.question(key).label
+
+
+def file_targets(workflow: Workflow, answers: dict[str, Any],
+                 fixed: bool = True) -> dict[str, list[tuple[Path, str]]]:
+    """Zielpfade der Dateien im Arbeitsordner: ``{frage_id: [(quelle, rel_pfad)]}``.
+
+    Mit ``fixed`` kommen die festen Dateien des Workflows unter dem Schlüssel ``_fest`` dazu
+    (nur vorhandene – fehlende meldet :func:`missing_fixed_files`)."""
+    groups = [(q.id, as_list(answers.get(q.id))) for q in workflow.questions if q.type in ("file", "files")]
+    if fixed:
+        groups.append((FIXED_KEY, [p for p in workflow.fixed_file_paths() if p.is_file()]))
     result: dict[str, list[tuple[Path, str]]] = {}
-    for q in workflow.questions:
-        if q.type not in ("file", "files"):
-            continue
+    for key, sources in groups:
         used: set[str] = set()
         targets = []
-        for src in as_list(answers.get(q.id)):
+        for src in sources:
             src = Path(src)
             name, n = src.name, 2
             while name.lower() in used:
                 name = f"{src.stem}_{n}{src.suffix}"
                 n += 1
             used.add(name.lower())
-            targets.append((src, f"{INPUT_DIR}/{q.id}/{name}"))
+            targets.append((src, f"{INPUT_DIR}/{key}/{name}"))
         if targets:
-            result[q.id] = targets
+            result[key] = targets
     return result
 
 
-def collect_attachments(workflow: Workflow, answers: dict[str, Any], read: bool = True) -> list[Attachment]:
-    """Sammelt alle Dateien der sichtbaren Antworten; mit ``read`` wird der Inhalt extrahiert."""
+def missing_fixed_files(workflow: Workflow) -> list[Path]:
+    """Feste Dateien des Workflows, die es (z. B. nach dem Verschieben) nicht mehr gibt."""
+    return [p for p in workflow.fixed_file_paths() if not p.is_file()]
+
+
+def collect_attachments(workflow: Workflow, answers: dict[str, Any], read: bool = True,
+                        split: dict[str, tuple[int, list[tuple[str, str]]]] | None = None) -> list[Attachment]:
+    """Sammelt alle Dateien der sichtbaren Antworten und die festen Dateien; mit ``read`` wird der
+    Inhalt extrahiert. ``split``: zerlegte große PDFs ``{rel_pfad: (seiten, [(teil, seiten)])}`` –
+    sie werden nicht eingebettet, der Prompt verweist auf ihre Markdown-Teile."""
     attachments = []
     for qid, targets in file_targets(workflow, workflow.visible_answers(answers)).items():
-        label = workflow.question(qid).label
+        label = file_label(workflow, qid)
         for src, rel in targets:
             att = Attachment(len(attachments) + 1, label, src.name, rel, src)
-            if not read:
+            if split and rel in split:
+                att.pages, att.parts = split[rel][0], list(split[rel][1])
+            elif not read:
                 att.text = f"‹Inhalt von {src.name}›"
             else:
                 try:
@@ -155,12 +184,15 @@ def build_context(workflow: Workflow, answers: dict[str, Any], attachments: list
         agent[step.id] = {"titel": step.title, "antwort": value.get("antwort", ""),
                           "verlauf": value.get("verlauf", ""), "nachrichten": value.get("nachrichten", 0)}
 
-    paths = [f"- {workflow.question(qid).label}: {rel}"
+    paths = [f"- {file_label(workflow, qid)}: {rel}"
              for qid, targets in file_targets(workflow, visible).items() for _, rel in targets]
 
     lines, files = [], {}
     for att in attachments:
-        where = f"Anhang {att.number}" if att.embedded else "wird separat im Chat angehängt"
+        if att.split:
+            where = f"Anhang {att.number}, zerlegt in {len(att.parts)} Markdown-Teile"
+        else:
+            where = f"Anhang {att.number}" if att.embedded else "wird separat im Chat angehängt"
         lines.append(f"- {att.question}: {att.name} ({where})")
         qid = att.rel.split("/")[1]
         files.setdefault(qid, []).append({"name": att.name, "anhang": att.number if att.embedded else None})
@@ -187,12 +219,21 @@ def _fence(text: str) -> str:
 
 
 def render_attachments(attachments: list[Attachment]) -> str:
-    embedded = [a for a in attachments if a.embedded]
-    manual = [a for a in attachments if not a.embedded]
+    manual = [a for a in attachments if not a.embedded and not a.split]
     if not attachments:
         return ""
     parts = ["\n---\n\n## Anhänge"]
-    for a in embedded:
+    for a in attachments:
+        if a.split:
+            files = "\n".join(f"- `{rel}` (Seiten {pages})" for rel, pages in a.parts)
+            parts.append(
+                f"\n### Anhang {a.number}: {a.name} ({a.question})\n"
+                f"Diese PDF hat {a.pages} Seiten. Sie wurde vorab vollständig und ohne Auslassungen in "
+                f"{len(a.parts)} Markdown-Dateien zerlegt (Pfade im Arbeitsordner). Lies alle Teile vollständig, "
+                f"bevor du antwortest, und nenne bei Aussagen die Seiten:\n{files}")
+            continue
+        if not a.embedded:
+            continue
         fence = _fence(a.text)
         note = f"\n_(gekürzt auf {MAX_ATTACHMENT_CHARS:,} Zeichen)_".replace(",", ".") if a.truncated else ""
         parts.append(f"\n### Anhang {a.number}: {a.name} ({a.question})\n{fence}\n{a.text.strip()}\n{fence}{note}")
@@ -203,13 +244,16 @@ def render_attachments(attachments: list[Attachment]) -> str:
 
 
 def prepare_prompt(workflow: Workflow, answers: dict[str, Any], read_files: bool = True,
-                   output_dir: Path | str | None = None) -> tuple[str, list[Attachment]]:
+                   output_dir: Path | str | None = None,
+                   split: dict[str, tuple[int, list[tuple[str, str]]]] | None = None,
+                   ) -> tuple[str, list[Attachment]]:
     """Vollständiger Prompt (Vorlage + Anhänge) und die Liste der Anhänge.
 
     ``output_dir``: Ergebnisordner im Arbeitsordner des Laufs. Ist er angegeben (Agent-Läufe), endet
     der Prompt mit festen Anweisungen, wo Ergebnis-Dateien hingehören. Copilot Chat: ``None``.
+    ``split``: vorab zerlegte große PDFs (siehe ``core/pdfsplit.py``).
     """
-    attachments = collect_attachments(workflow, answers, read=read_files)
+    attachments = collect_attachments(workflow, answers, read=read_files, split=split)
     template = workflow.prompt.strip() or DEFAULT_PROMPT
     body = _env.from_string(template).render(**build_context(workflow, answers, attachments)).strip()
     if output_dir is not None:

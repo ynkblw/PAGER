@@ -24,6 +24,7 @@ from pager.core.workspace import OUTPUT_DIR, RunWorkspace
 from pager.ui import devmode
 from pager.ui.motion import Transition
 from pager.ui.widgets.agent_console import AgentConsole
+from pager.ui.widgets.intro import CoachBanner
 from pager.ui.widgets.common import Banner, Card, button, clear_layout, hline, label
 from pager.ui.widgets.fields import QuestionField, create_field
 from pager.ui.widgets.stepper import Stepper
@@ -54,7 +55,7 @@ class AgentContext:
 
     def ensure_session(self) -> AgentSession:
         if self.session is None or self.session.closed:
-            self.session = create_session(self.settings, self.ws.root,
+            self.session = create_session(self.settings.with_model(self.wf.model), self.ws.root,
                                           {"project": self.wf.name, "session": self.ws.root.name})
         return self.session
 
@@ -95,6 +96,7 @@ class AgentContext:
 class WizardPage(QWidget):
     back_home = Signal()
     launch = Signal(object, dict)  # Workflow, Antworten
+    stage_changed = Signal(str)  # questions | agent | review (für die Einführung)
 
     open_settings = Signal()
 
@@ -133,6 +135,8 @@ class WizardPage(QWidget):
         self.mode_chip = label("", "Chip")
         head.addWidget(self.mode_chip)
         root.addLayout(head)
+        self.coach = CoachBanner()  # Hinweis der Einführung (nur beim ersten Durchlauf)
+        root.addWidget(self.coach)
 
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
@@ -147,7 +151,6 @@ class WizardPage(QWidget):
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         host = QWidget()
         host_lay = QVBoxLayout(host)
         host_lay.setContentsMargins(0, 0, 8, 0)
@@ -175,6 +178,11 @@ class WizardPage(QWidget):
         foot.addWidget(self.back_btn)
         foot.addWidget(self.next_btn)
         root.addLayout(foot)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Schmales Fenster: Schrittleiste ausblenden (Fortschritt zeigen Balken und „Schritt x von y“)
+        self.stepper.setVisible(self.width() >= 820)
 
     # ------------------------------------------------------------------
     def start(self, wf: Workflow, answers: dict[str, Any] | None = None, back_text: str = "←  Start"):
@@ -231,6 +239,7 @@ class WizardPage(QWidget):
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(0))
         if animate and index != old:
             self._transition.play(dx=40 if index > old else -40, dy=0)
+        self.stage_changed.emit("review" if last else "agent" if step.is_agent else "questions")
 
     def _launch_text(self) -> str:
         if not self.wf.final_request:

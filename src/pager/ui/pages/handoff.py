@@ -19,6 +19,7 @@ from pager.core.workflow import Workflow
 from pager.core.workspace import PROMPT_FILE, RunWorkspace
 from pager.ui import devmode
 from pager.ui.widgets.activity import ActivityLog
+from pager.ui.widgets.intro import CoachBanner
 from pager.ui.widgets.common import Banner, Card, button, label, set_prop
 
 
@@ -73,6 +74,8 @@ class HandoffPage(QWidget):
         titles.addWidget(label("Übergabe an Copilot Chat", "Muted"))
         head.addLayout(titles, 1)
         root.addLayout(head)
+        self.coach = CoachBanner()  # Hinweis der Einführung
+        root.addWidget(self.coach)
         self.log = ActivityLog("Protokoll der Übergabe")
         root.addWidget(self.log)
 

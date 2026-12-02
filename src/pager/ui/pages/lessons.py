@@ -17,7 +17,7 @@ from typing import Any
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+    QBoxLayout, QButtonGroup, QComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
     QMenu, QMessageBox,
     QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -291,6 +291,10 @@ class LessonEditor(QWidget):
     saved = Signal(str)  # lesson_id
     back = Signal()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.cols.setDirection(QBoxLayout.LeftToRight if self.width() >= 900 else QBoxLayout.TopToBottom)
+
     def __init__(self, store_getter: Callable[[], LessonStore], parent: QWidget | None = None):
         super().__init__(parent)
         self.store_getter = store_getter
@@ -315,8 +319,9 @@ class LessonEditor(QWidget):
         titles.addWidget(self.subheading)
         root.addLayout(titles)
 
-        cols = QHBoxLayout()
+        cols = QBoxLayout(QBoxLayout.LeftToRight)  # schmal: Abruftest unter das Formular
         cols.setSpacing(18)
+        self.cols = cols
 
         # ---- Formular (links) --------------------------------------------
         scroll = QScrollArea()
@@ -618,6 +623,10 @@ class LessonEditor(QWidget):
 class LessonsPage(QWidget):
     changed = Signal()  # Inhalte geändert (z. B. Anzahl Entwürfe für die Seitenleiste)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.filter_bar.setDirection(QBoxLayout.LeftToRight if self.width() >= 900 else QBoxLayout.TopToBottom)
+
     def __init__(self, store_getter: Callable[[], LessonStore], parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("Page")
@@ -643,8 +652,14 @@ class LessonsPage(QWidget):
         head.addWidget(new, 0, Qt.AlignTop)
         root.addLayout(head)
 
-        bar = QHBoxLayout()
-        bar.setSpacing(6)
+        # Responsiv: Ansichten und Filter nebeneinander, bei schmalem Fenster untereinander
+        bar = QBoxLayout(QBoxLayout.LeftToRight)
+        bar.setSpacing(14)
+        self.filter_bar = bar
+        views = QHBoxLayout()
+        views.setSpacing(6)
+        filters = QHBoxLayout()
+        filters.setSpacing(6)
         self.view_group = QButtonGroup(self)
         self.view_buttons: dict[str, Any] = {}
         for key, (text, _) in VIEWS.items():
@@ -653,24 +668,27 @@ class LessonsPage(QWidget):
             b.clicked.connect(lambda _=False, k=key: self.set_view(k))
             self.view_group.addButton(b)
             self.view_buttons[key] = b
-            bar.addWidget(b)
-        bar.addSpacing(14)
+            b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)  # Text nie abschneiden
+            views.addWidget(b)
+        views.addStretch()
+        bar.addLayout(views)
+        bar.addLayout(filters, 1)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Suchen …")
         self.search.setClearButtonEnabled(True)
         self._search_timer = QTimer(self, singleShot=True, interval=220)
         self._search_timer.timeout.connect(self.refresh)
         self.search.textChanged.connect(self._search_timer.start)
-        bar.addWidget(self.search, 1)
+        filters.addWidget(self.search, 1)
         self.project = QComboBox()
-        self.project.setMinimumWidth(170)
+        self.project.setMinimumWidth(150)
         self.project.currentIndexChanged.connect(lambda _: self.refresh())
-        bar.addWidget(self.project)
+        filters.addWidget(self.project)
         self.sort = QComboBox()
         for key, text in SORTS.items():
             self.sort.addItem(text, key)
         self.sort.currentIndexChanged.connect(lambda _: self.refresh())
-        bar.addWidget(self.sort)
+        filters.addWidget(self.sort)
         root.addLayout(bar)
 
         self.banner = Banner()

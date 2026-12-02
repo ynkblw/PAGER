@@ -67,9 +67,17 @@ uv sync && uv run pager
 Alles Weitere geschieht in PAGER unter **Einstellungen**. Die Einstellungen werden nur lokal
 gespeichert (siehe [Daten & Ablage](#daten--ablage)).
 
-### Schnellstart: Einrichtungsassistent
+### Schnellstart: Einführung
 
-**Einstellungen → PAGER einrichten → Einrichtung starten** führt in wenigen Schritten zur fertigen
+**Einstellungen → PAGER einrichten → Einführung starten** erklärt PAGER im Stil der macOS-Einrichtung,
+richtet die Verbindung ein (bestehende behalten, KI-Agent über den Einrichtungsassistenten oder
+Demo-Modus), lässt einen ersten Workflow wählen und begleitet dessen Durchlauf: Ein Hinweis oben auf
+jeder Seite erklärt den nächsten Schritt (Fragen beantworten → prüfen & starten → Agent arbeitet →
+Ergebnis). Danach heißt der Knopf „Einführung wiederholen“.
+
+### Einrichtungsassistent
+
+**Einstellungen → PAGER einrichten → Nur Verbindung einrichten** führt in wenigen Schritten zur fertigen
 Verbindung über ACP:
 
 1. **KI-Agent wählen** – Claude Code oder GitHub Copilot CLI (nur im Entwicklermodus; sonst wird die
@@ -88,7 +96,8 @@ weiteren Optionen stehen in den Einstellungen, nicht im Assistenten.
   Verbindung, Arbeitsschritte und Freigaben des Agenten, Dauer – mit **Kopieren**,
 - die **Prompt-Vorschau** vor dem Start und bei der Übergabe,
 - die **ACP-Rohdaten** im Agent-Fenster,
-- die Auswahl der **Freigaben** und im Assistenten die Wahl des KI-Agenten.
+- die Auswahl der **Freigaben** und im Assistenten die Wahl des KI-Agenten,
+- das **Zeitlimit** (maximale Laufzeit eines Workflows).
 
 ### 1. Übergabe-Modus wählen
 
@@ -144,7 +153,7 @@ Ordner von node, npx, claude und copilot.
    | Lesen automatisch erlauben | Lesen, Suchen, Nachdenken ohne Rückfrage, sonst nachfragen |
    | Alle Werkzeuge ablehnen | nur Textantworten, **keine Dateien** |
 
-5. **Optional:** Modell, zusätzliche Parameter, Zeitlimit und **MCP-Server** (werden jeder Sitzung
+5. **Optional:** Modell, zusätzliche Parameter, Zeitlimit (nur im Entwicklermodus) und **MCP-Server** (werden jeder Sitzung
    mitgegeben, z. B. später der TIA-MCP-Server).
 
 PAGER gibt dem Agenten über ACP bewusst keinen eigenen Datei- oder Terminalzugriff. Der Agent
@@ -186,7 +195,7 @@ zuerst gefundene Skill.
 
 | Bereich | Inhalt |
 |---|---|
-| ⚙️ **Allgemein** | Name, Beschreibung, Symbol, Farbe, Kachel-Hintergrund, Kategorie, **Rückgabe**, Speicherort |
+| ⚙️ **Allgemein** | Name, Beschreibung, Symbol, Farbe, Kachel-Hintergrund, Kategorie, **Rückgabe**, **KI-Modell** (fest für diesen Workflow), **Feste Dateien** (gehen bei jedem Lauf automatisch mit), Speicherort |
 | 📁 **Schritt** | eine Seite im Assistenten: Titel, Beschreibung, optionale Bedingung |
 | 💬 **Agent-Fenster** | ein Schritt mit direktem Dialog mit dem Agenten, siehe [unten](#agent-fenster) |
 | ✏️ **Frage** | Eingabeart, Text, Pflichtfeld, Hilfe, Optionen, Wertebereich, Einheit, Standardwert, Bedingung |
@@ -245,6 +254,13 @@ als Fließtext, Textformate unverändert. Bilder und gescannte PDFs lassen sich 
 weist darauf hin. Grenzen: 40.000 Zeichen je Datei, Warnung ab 100.000 Zeichen Prompt-Länge.
 Agenten bekommen die Dateien zusätzlich im Arbeitsordner unter `eingaben/`.
 
+- **Feste Dateien** des Workflows (Allgemein → Feste Dateien) gehen bei jedem Lauf mit
+  (`eingaben/_fest/`, im Prompt als „Feste Unterlagen“).
+- **PDFs mit mehr als 100 Seiten**, die im Workflow hochgeladen werden, zerlegt vor dem Hauptlauf ein
+  Hilfs-Agent in einer eigenen Sitzung vollständig in Markdown-Teile zu je 20 Seiten. Der Hauptlauf
+  bekommt die Vorlage plus die Liste der Teile. Fehlende Teile ergänzt PAGER aus dem extrahierten Text.
+- **Ergebnis-Dateien** heißen immer `<Workflow>_<Datum>_ATLai.<endung>`.
+
 ## Agent-Fenster
 
 Ein Schritt kann statt Fragen ein **Agent-Fenster** sein (**＋ Schritt ▾ → 💬 Agent-Fenster**): der
@@ -276,7 +292,10 @@ erscheinen kleine Arbeitsschritte, darunter **⧉ Kopieren**.
 - **Anhänge:** **+** oder Dateien auf das Fenster ziehen. Sie werden nach `anhaenge/` im Chat-Ordner
   kopiert, der Agent liest sie von dort.
 - **Rückfragen und Freigaben** des Agenten erscheinen direkt über dem Eingabefeld.
-- **✎ Neuer Chat** beginnt neu. Je Chat gibt es einen Ordner unter `<Datenordner>/chats/` mit `chat.md`.
+- **✎ Neuer Chat** beginnt neu. Je Chat gibt es einen Ordner unter `<Datenordner>/chats/` mit
+  `chat.json` und `chat.md`.
+- **Chat-Verlauf (☰):** frühere Chats durchsuchen, öffnen und fortsetzen (der Agent bekommt den
+  bisherigen Verlauf mit der ersten neuen Nachricht), löschen.
 - **Voraussetzung:** Übergabe „KI-Agent über ACP“ oder Demo-Modus.
 
 Der Agent kennt PAGER: Der mitgelieferte Skill **`pager-hilfe`**
@@ -417,7 +436,8 @@ uv run python scripts/build.py --onefile --package   # Windows: dist\PAGER\PAGER
 - [x] Fertige Programme für Windows und macOS über GitHub Releases
 - [x] Lessons-Learned-Bibliothek mit MCP-Server, Posteingang und Editor (Phase 1 + Teile von 2/3)
 - [x] Chat mit dem Agenten (Anhänge, Rückfragen) und mitgelieferter Hilfe-Skill `pager-hilfe`
-- [ ] Chat: frühere Chats wieder öffnen
+- [x] Chat: frühere Chats wieder öffnen (0.6.0)
+- [x] Einführung, feste Dateien, Modell je Workflow, große PDFs, responsives Fenster (0.6.0)
 - [ ] Lessons: KI-Ausfüllhilfe, semantische Suche (Embeddings), „Als Lesson speichern“ im Chat, Statistikseite
 - [ ] Umstellung auf die GitHub Copilot CLI (`copilot --acp`) auf der Ziel-GHE
 - [ ] TIA-Integration über Agent-Fenster und TIA-MCP-Server

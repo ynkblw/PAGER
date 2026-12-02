@@ -15,8 +15,8 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QScrollArea, QSizePolicy,
-    QStackedWidget, QToolButton, QVBoxLayout, QWidget,
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QPlainTextEdit, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from pager.agent.events import (
@@ -24,14 +24,15 @@ from pager.agent.events import (
     TextChunk, ToolCall, TurnEnded, TurnFailed, TurnStarted,
 )
 from pager.agent.profiles import AgentSetupError, agent_available, create_session, login_command, open_in_terminal
-from pager.agent.session import AgentSession, Transcript
+from pager.agent.session import AgentSession
 from pager.config import Settings, data_dir
-from pager.core.chat import ChatWorkspace, compose_prompt
+from pager.core.chat import ChatWorkspace, compose_prompt, delete_chat, list_chats, resume_prompt
 from pager.lessons import provision as lessons_provision
 from pager.ui.markdown_view import CSS, to_html
 from pager.ui.motion import Spinner
 from pager.ui.widgets.agent_console import AgentBridge, PermissionPanel, QuestionPanel
-from pager.ui.widgets.common import Banner, button, clear_layout, label, set_prop
+from pager.ui.widgets.common import Banner, ElideLabel, button, clear_layout, label, set_prop
+from pager.ui.widgets.editor_widgets import FlowLayout
 
 COLUMN_WIDTH = 760  # Breite der Unterhaltung (wie in der Claude-App mittig)
 SUGGESTIONS = [
@@ -326,6 +327,96 @@ class Composer(QFrame):
 
 
 # ---------------------------------------------------------------------------
+# Verlauf
+
+
+class ChatHistoryPanel(QFrame):
+    """Frühere Chats (neueste zuerst): öffnen, durchsuchen, löschen."""
+
+    open_requested = Signal(object)  # Path
+    delete_requested = Signal(object)  # Path
+    new_requested = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("ChatHistory")
+        self.setFixedWidth(260)
+        self.current: Path | None = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 6, 12, 18)
+        lay.setSpacing(8)
+        head = QHBoxLayout()
+        head.addWidget(label("Verlauf", "H3"), 1)
+        new = button("✎", "ghost", "Neuer Chat")
+        new.setFixedWidth(36)
+        new.clicked.connect(self.new_requested)
+        head.addWidget(new)
+        lay.addLayout(head)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Chats durchsuchen …")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(lambda _: self.refresh())
+        lay.addWidget(self.search)
+        self.list = QListWidget()
+        self.list.setObjectName("ChatList")
+        self.list.setWordWrap(True)
+        self.list.itemClicked.connect(self._open)
+        self.list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._menu)
+        lay.addWidget(self.list, 1)
+        self.empty = label("Noch keine früheren Chats.", "Faint", wrap=True)
+        lay.addWidget(self.empty)
+        self.delete_btn = button("Chat löschen", "ghost")
+        self.delete_btn.clicked.connect(self._delete_selected)
+        lay.addWidget(self.delete_btn, 0, Qt.AlignLeft)
+
+    def refresh(self, current: Path | None = ...) -> None:
+        if current is not ...:
+            self.current = current
+        query = self.search.text().strip().lower()
+        self.list.clear()
+        chats = list_chats(chats_dir())
+        for chat in chats:
+            if query and query not in chat.title.lower() and not _contains(chat.root, query):
+                continue
+            item = QListWidgetItem(f"{chat.title}\n{chat.when}")
+            item.setData(Qt.UserRole, str(chat.root))
+            item.setToolTip(f"{chat.title}\n{chat.count} Nachrichten · {chat.when}")
+            self.list.addItem(item)
+            if self.current is not None and chat.root == self.current:
+                item.setSelected(True)
+                self.list.setCurrentItem(item)
+        self.empty.setVisible(self.list.count() == 0)
+        self.empty.setText("Keine Treffer." if query and chats else "Noch keine früheren Chats.")
+        self.delete_btn.setVisible(self.list.count() > 0)
+
+    def _open(self, item: QListWidgetItem) -> None:
+        self.open_requested.emit(Path(item.data(Qt.UserRole)))
+
+    def _delete_selected(self) -> None:
+        if item := self.list.currentItem():
+            self.delete_requested.emit(Path(item.data(Qt.UserRole)))
+
+    def _menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+
+        item = self.list.itemAt(pos)
+        if item is None:
+            return
+        menu = QMenu(self)
+        menu.addAction("Öffnen", lambda: self._open(item))
+        menu.addAction("Löschen …", lambda: self.delete_requested.emit(Path(item.data(Qt.UserRole))))
+        menu.exec(self.list.mapToGlobal(pos))
+
+
+def _contains(root: Path, query: str) -> bool:
+    try:
+        return query in (root / "chat.json").read_text(encoding="utf-8").lower()
+    except OSError:
+        return False
+
+
+# ---------------------------------------------------------------------------
 # Seite
 
 
@@ -339,9 +430,10 @@ class ChatPage(QWidget):
         self.settings = settings
         self.session: AgentSession | None = None
         self.ws: ChatWorkspace | None = None
-        self.transcript = Transcript()
         self.current: AssistantMessage | None = None
         self._pending: str | None = None  # Nachricht, die auf den Verbindungsaufbau wartet
+        self._resume = False  # wiedergeöffneter Chat: nächste Nachricht bringt den Verlauf mit
+        self._history_user_choice: bool | None = None  # Verlauf ein-/ausgeblendet (vom Nutzer gewählt)
         self._unsubscribe = None
         self.bridge = AgentBridge()
         self.bridge.event.connect(self._on_event)
@@ -352,9 +444,15 @@ class ChatPage(QWidget):
 
         top = QHBoxLayout()
         top.setContentsMargins(40, 30, 40, 10)
+        self.history_btn = button("☰", "ghost", "Verlauf ein-/ausblenden")
+        self.history_btn.setCheckable(True)
+        self.history_btn.setFixedWidth(40)
+        self.history_btn.clicked.connect(self._toggle_history)
+        top.addWidget(self.history_btn, 0, Qt.AlignVCenter)
         top.addWidget(label("Chat", "H1"))
-        top.addStretch()
-        self.status = label("", "ChatStatus")
+        self.chat_title = ElideLabel("", "Faint")
+        top.addWidget(self.chat_title, 1, Qt.AlignVCenter)
+        self.status = label("", "ChatStatus")  # Status hat Vorrang, gekürzt wird der Titel
         top.addWidget(self.status, 0, Qt.AlignVCenter)
         self.login_btn = button("Anmelden …")
         self.login_btn.clicked.connect(self._login)
@@ -416,8 +514,18 @@ class ChatPage(QWidget):
         pl.addWidget(self.composer)
         bl.addWidget(_centered(panels))
         cl.addWidget(bottom)
-        self.stack.addWidget(conv)
-        self.conversation = conv
+        shell = QWidget()  # Verlauf links, Unterhaltung rechts
+        sl = QHBoxLayout(shell)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(0)
+        self.history = ChatHistoryPanel()
+        self.history.open_requested.connect(self.open_chat)
+        self.history.delete_requested.connect(self.delete_chat)
+        self.history.new_requested.connect(self.new_chat)
+        sl.addWidget(self.history)
+        sl.addWidget(conv, 1)
+        self.stack.addWidget(shell)
+        self.conversation = shell
 
         # ---- Kein Agent eingerichtet -----------------------------------------
         off = QWidget()
@@ -459,17 +567,94 @@ class ChatPage(QWidget):
         hello = label("✳︎  Wie kann ich helfen?", "ChatHello")
         hello.setAlignment(Qt.AlignCenter)
         wl.addWidget(hello)
-        row = QHBoxLayout()
-        row.addStretch()
+        chips = QWidget()
+        row = FlowLayout(chips, spacing=8, centered=True)  # bricht bei schmalem Fenster um
         for text in SUGGESTIONS:
             b = button(text, "suggestion")
             b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             b.clicked.connect(lambda _=False, t=text: self._suggest(t))
             row.addWidget(b)
-        row.addStretch()
-        wl.addLayout(row)
+        wl.addWidget(chips)
         self.welcome = welcome
         self.messages.addWidget(welcome)
+
+    # ---- Verlauf ----------------------------------------------------------------
+    def _toggle_history(self) -> None:
+        self._history_user_choice = self.history_btn.isChecked()
+        self._show_history(self._history_user_choice)
+
+    def _show_history(self, on: bool) -> None:
+        self.history.setVisible(on)
+        self.history_btn.setChecked(on)
+        if on:
+            self.history.refresh(self.ws.root if self.ws else None)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Ohne Wahl des Nutzers: Verlauf nur bei breitem Fenster zeigen
+        if self._history_user_choice is None:
+            self._show_history(self.width() >= 1000)
+
+    def open_chat(self, root: Path) -> None:
+        """Früheren Chat öffnen: Verlauf anzeigen, weiterschreiben mit neuer Agent-Sitzung."""
+        if self.ws is not None and self.ws.root == root:
+            return
+        if self.busy and QMessageBox.question(
+                self, "Chat wechseln", "Der Agent antwortet gerade. Abbrechen und den Chat wechseln?") \
+                != QMessageBox.Yes:
+            return
+        self.permission.cancel_all()
+        self.question.cancel_all()
+        self._drop_session()
+        self.current = None
+        self._pending = None
+        self.ws = ChatWorkspace.load(root)
+        self._resume = bool(self.ws.messages)
+        clear_layout(self.messages)
+        self.welcome = None
+        for m in self.ws.messages:
+            if m.get("role") == "du":
+                self.messages.addWidget(UserMessage(str(m.get("text") or ""), list(m.get("attachments") or [])))
+            else:
+                reply = AssistantMessage()
+                reply.append(str(m.get("text") or ""))
+                reply.finish()
+                self.messages.addWidget(reply)
+        self._stick = True
+        self.banner.show_message("info", "")
+        self.chat_title.setText(f"·  {self.ws.title}")
+        self.history.refresh(root)
+        self._update_state()
+        if agent_available(self.settings):
+            self._ensure_session()
+        QTimer.singleShot(0, self.composer.input.setFocus)
+
+    def delete_chat(self, root: Path) -> None:
+        if QMessageBox.question(self, "Chat löschen",
+                                "Diesen Chat mit Verlauf und Anhängen endgültig löschen?") != QMessageBox.Yes:
+            return
+        if self.ws is not None and self.ws.root == root:
+            if self.busy:
+                QMessageBox.information(self, "Chat löschen", "Der Agent antwortet gerade. Bitte zuerst abbrechen.")
+                return
+            self._drop_session()
+            self.ws = None
+            self._reset_view()
+        try:
+            delete_chat(root, chats_dir())
+        except (OSError, ValueError) as exc:
+            self.banner.show_message("error", f"Chat konnte nicht gelöscht werden: {exc}")
+        self.history.refresh(self.ws.root if self.ws else None)
+
+    def _save_history(self) -> None:
+        if self.ws:
+            try:
+                self.ws.save_history()
+            except OSError:
+                pass
+            if self.history.isVisible():
+                self.history.refresh(self.ws.root)
+            self.chat_title.setText(f"·  {self.ws.title}" if self.ws.messages else "")
 
     def _suggest(self, text: str) -> None:
         self.composer.input.setPlainText(text)
@@ -569,6 +754,11 @@ class ChatPage(QWidget):
         self.banner.show_message("info", "")
         self._add(UserMessage(text, rel))
         prompt = compose_prompt(text, rel)
+        if self._resume:  # wiedergeöffneter Chat: neue Sitzung kennt den bisherigen Verlauf noch nicht
+            prompt = resume_prompt(self.ws.messages, prompt)
+            self._resume = False
+        self.ws.add_message("du", text, rel)
+        self._save_history()
         self.composer.set_busy(True)
         if session.ready:
             self._prompt(prompt)
@@ -610,14 +800,20 @@ class ChatPage(QWidget):
         self.question.cancel_all()
         self._drop_session()
         self.ws = None
+        self._reset_view()
+        if self.history.isVisible():
+            self.history.refresh(None)
+        if agent_available(self.settings) and self.isVisible():
+            self._ensure_session()
+
+    def _reset_view(self) -> None:
         self.current = None
         self._pending = None
-        self.transcript = Transcript()
+        self._resume = False
+        self.chat_title.setText("")
         self.banner.show_message("info", "")
         self._show_welcome()
         self._update_state()
-        if agent_available(self.settings) and self.isVisible():
-            self._ensure_session()
 
     def settings_changed(self) -> None:
         """Einstellungen gespeichert: Beim nächsten Senden mit der neuen Konfiguration verbinden."""
@@ -648,7 +844,6 @@ class ChatPage(QWidget):
     def _on_event(self, ev: AgentEvent) -> None:
         if self.session is None:
             return
-        self.transcript.feed(ev)
         if isinstance(ev, Status):
             self._set_status("Verbinde …", "connecting")
         elif isinstance(ev, Connected):
@@ -696,11 +891,9 @@ class ChatPage(QWidget):
         self.question.cancel_all()
         if self.current:
             self.current.finish(error, cancelled)
+            if self.ws and self.current.text.strip():
+                self.ws.add_message("agent", self.current.text.strip())
             self.current = None
         if self.session and self.session.connected:
             self._set_status(self.status.text().removeprefix("●  "), "ready")
-        if self.ws:
-            try:
-                self.ws.save_transcript(self.transcript.markdown())
-            except OSError:
-                pass
+        self._save_history()

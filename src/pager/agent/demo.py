@@ -12,6 +12,7 @@ import json
 import random
 import re
 import threading
+from pathlib import Path
 
 from pager.agent.events import (
     ASK, AutoDecision, Closed, Connected, PermissionRequest, QuestionAnswered, QuestionRequest, Raw, Status,
@@ -23,10 +24,11 @@ from pager.agent.session import AgentSession
 class DemoAgentSession(AgentSession):
     name = "Demo-Agent"
 
-    def __init__(self, policy: str = "ask", speed: float = 1.0):
+    def __init__(self, policy: str = "ask", speed: float = 1.0, cwd: Path | None = None):
         super().__init__()
         self.policy = policy
         self.speed = speed
+        self.cwd = Path(cwd) if cwd else None  # Arbeitsordner (für simulierte Dateiaufgaben)
         self._cancel = threading.Event()
         self._turn = 0
 
@@ -67,6 +69,8 @@ class DemoAgentSession(AgentSession):
         if self._sleep(0.6):
             return self._end("cancelled")
         self._chunk("Ich prüfe die Nachricht …", "thought")
+        if "PAGER-PDF-ZERLEGUNG" in text:
+            return self._split_demo(text)
         if re.search(r"/werkzeug|pager_test\.txt", text, re.I):
             if not self._tool_demo():
                 return self._end("cancelled")
@@ -86,6 +90,29 @@ class DemoAgentSession(AgentSession):
             if self._sleep(random.uniform(0.005, 0.02)):
                 return self._end("cancelled")
             self._chunk(token)
+        self._end("end_turn")
+
+    def _split_demo(self, text: str) -> None:
+        """Simuliert den Hilfs-Agenten für große PDFs: schreibt die Teile aus dem Rohtext."""
+        written = 0
+        for n, (rel, pages, raw) in enumerate(re.findall(r"- `([^`]+\.md)` → Seiten (\S+) \(Rohtext: `([^`]+)`\)", text)):
+            if self._sleep(0.05):
+                return self._end("cancelled")
+            tid = f"demo-split-{n}"
+            self._emit(ToolCall(tid, f"Schreiben: {Path(rel).name}", "edit", "in_progress", paths=[rel]))
+            if self.cwd is not None:
+                try:
+                    body = (self.cwd / raw).read_text(encoding="utf-8")
+                    target = self.cwd / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    name = re.search(r"Die PDF `([^`]+)`", text)
+                    title = Path(name.group(1)).name if name else "PDF"
+                    target.write_text(f"# {title} – Seiten {pages}\n\n{body}", encoding="utf-8")
+                    written += 1
+                except OSError:
+                    pass
+            self._emit(ToolCall(tid, f"Schreiben: {Path(rel).name}", "edit", "completed", paths=[rel], update=True))
+        self._chunk(f"fertig – {written} Dateien geschrieben (Demo).")
         self._end("end_turn")
 
     def _tool_demo(self) -> bool:

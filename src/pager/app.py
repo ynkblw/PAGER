@@ -10,7 +10,7 @@ from pager import APP_NAME, __version__
 from pager.config import Settings
 from pager.ui import theme
 from pager.ui.main_window import MainWindow
-from pager.ui.widgets.common import WheelScrollsPage
+from pager.ui.widgets.common import ShrinkableCombos, WheelScrollsPage
 
 
 def main() -> int:
@@ -37,6 +37,8 @@ def main() -> int:
     theme.apply(app)
     wheel_guard = WheelScrollsPage(app)
     app.installEventFilter(wheel_guard)
+    combos = ShrinkableCombos(app)  # responsives Layout: lange Auswahllisten dürfen schmaler werden
+    app.installEventFilter(combos)
 
     window = MainWindow(Settings.load())
     window.show()

@@ -2,25 +2,28 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QGridLayout, QHBoxLayout, QHeaderView, QLayout, QLineEdit,
+    QAbstractItemView, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QLayout, QLineEdit,
     QListWidget, QListWidgetItem, QMenu, QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem,
     QToolButton, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from pager.core.authoring import COLORS, ICONS, OPTION_TYPES, QUESTION_TYPES, slugify, unique_id
-from pager.core.workflow import parse_number
+from pager.core.workflow import parse_number, resolve_fixed_file
 from pager.ui.widgets.common import button, label
 
 
 class FlowLayout(QLayout):
     """Layout, das Elemente wie Text umbricht (für Variablen-Chips)."""
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 6):
+    def __init__(self, parent: QWidget | None = None, spacing: int = 6, centered: bool = False):
         super().__init__(parent)
+        self.centered = centered  # Zeilen mittig ausrichten
         self._items = []
         self._spacing = spacing
         self.setContentsMargins(0, 0, 0, 0)
@@ -51,7 +54,13 @@ class FlowLayout(QLayout):
         self._layout(rect, dry=False)
 
     def sizeHint(self):
-        return self.minimumSize()
+        """Wunschgröße: alle Elemente in einer Zeile (bricht erst um, wenn der Platz fehlt)."""
+        items = [i for i in self._items if i.widget() is None or not i.widget().isHidden()]
+        if not items:
+            return QSize(0, 0)
+        hints = [i.sizeHint().expandedTo(i.minimumSize()) for i in items]
+        return QSize(sum(h.width() for h in hints) + self._spacing * (len(hints) - 1),
+                     max(h.height() for h in hints))
 
     def minimumSize(self):
         size = QSize()
@@ -60,16 +69,30 @@ class FlowLayout(QLayout):
         return size
 
     def _layout(self, rect: QRect, dry: bool) -> int:
-        x, y, line_h = rect.x(), rect.y(), 0
+        rows: list[list] = [[]]
+        x, line_w = rect.x(), 0
         for item in self._items:
-            hint = item.sizeHint()
-            if x + hint.width() > rect.right() and line_h > 0:
-                x, y, line_h = rect.x(), y + line_h + self._spacing, 0
-            if not dry:
-                item.setGeometry(QRect(QPoint(x, y), hint))
+            if item.widget() is not None and item.widget().isHidden():
+                continue
+            hint = item.sizeHint().expandedTo(item.minimumSize())
+            if x + hint.width() > rect.right() + 1 and rows[-1]:
+                rows.append([])
+                x = rect.x()
+            rows[-1].append((item, hint))
             x += hint.width() + self._spacing
-            line_h = max(line_h, hint.height())
-        return y + line_h - rect.y()
+        y = rect.y()
+        for row in rows:
+            if not row:
+                continue
+            width = sum(h.width() for _, h in row) + self._spacing * (len(row) - 1)
+            x = rect.x() + (max(0, rect.width() - width) // 2 if self.centered else 0)
+            line_h = max(h.height() for _, h in row)
+            for item, hint in row:
+                if not dry:
+                    item.setGeometry(QRect(QPoint(x, y), hint))
+                x += hint.width() + self._spacing
+            y += line_h + self._spacing
+        return max(0, y - self._spacing - rect.y())
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +174,123 @@ class ColorSwatches(QWidget):
 
 
 # ---------------------------------------------------------------------------
+
+
+class FixedFilesEditor(QWidget):
+    """Feste Dateien eines Workflows: gehen bei jedem Lauf automatisch an den Agenten.
+
+    Liegt eine Datei im Ordner der Workflow-Datei (oder darunter), wird sie relativ gespeichert und
+    wandert z. B. mit einem geteilten Team-Ordner mit. Sonst wird der absolute Pfad gespeichert.
+    Dateien lassen sich auch per Drag & Drop hinzufügen.
+    """
+
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.files: list[str] = []
+        self.base: Path | None = None  # Ordner der Workflow-Datei
+        self.setAcceptDrops(True)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.list = QListWidget()
+        self.list.setObjectName("WorkflowList")
+        self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.list.itemSelectionChanged.connect(self._update_buttons)
+        lay.addWidget(self.list)
+        self.empty = label("Keine – Dateien hier ablegen oder hinzufügen.", "Faint", wrap=True)
+        lay.addWidget(self.empty)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.add_btn = button("＋ Datei hinzufügen …", "ghost")
+        self.add_btn.clicked.connect(self._pick)
+        self.remove_btn = button("Entfernen", "ghost")
+        self.remove_btn.clicked.connect(self._remove)
+        row.addWidget(self.add_btn)
+        row.addWidget(self.remove_btn)
+        row.addStretch()
+        lay.addLayout(row)
+
+    def load(self, files: list[str], base: Path | None) -> None:
+        self.files = list(files or [])
+        self.base = base
+        self._refresh()
+
+    def resolve(self, value: str) -> Path:
+        return resolve_fixed_file(value, self.base)
+
+    def rebase(self, base: Path) -> None:
+        """Neuer Ordner der Workflow-Datei: Pfade so umschreiben, dass sie auf dieselben Dateien zeigen."""
+        paths = [self.resolve(f) for f in self.files]
+        self.base = base
+        files = [self._stored(p) if p.exists() else str(p) for p in paths]
+        if files != self.files:
+            self.files = files
+            self.changed.emit()
+        self._refresh()
+
+    def _stored(self, path: Path) -> str:
+        """Relativ zum Workflow-Ordner, wenn die Datei darin liegt, sonst absolut."""
+        path = path.resolve()
+        if self.base is not None:
+            try:
+                return path.relative_to(self.base.resolve()).as_posix()
+            except ValueError:
+                pass
+        return str(path)
+
+    def add_paths(self, paths: list[str]) -> None:
+        known = {os.path.normcase(str(self.resolve(f))) for f in self.files}
+        added = False
+        for raw in paths:
+            path = Path(raw)
+            if not path.is_file() or os.path.normcase(str(path.resolve())) in known:
+                continue
+            self.files.append(self._stored(path))
+            known.add(os.path.normcase(str(path.resolve())))
+            added = True
+        if added:
+            self._refresh()
+            self.changed.emit()
+
+    def _pick(self) -> None:
+        start = str(self.base) if self.base and self.base.is_dir() else str(Path.home())
+        paths, _ = QFileDialog.getOpenFileNames(self, "Feste Dateien wählen", start)
+        self.add_paths(paths)
+
+    def _remove(self) -> None:
+        rows = sorted({self.list.row(i) for i in self.list.selectedItems()}, reverse=True)
+        for r in rows:
+            del self.files[r]
+        if rows:
+            self._refresh()
+            self.changed.emit()
+
+    def _refresh(self) -> None:
+        self.list.clear()
+        for value in self.files:
+            path = self.resolve(value)
+            ok = path.is_file()
+            item = QListWidgetItem(f"{'📎' if ok else '⚠️'}  {path.name}" + ("" if ok else "  ·  nicht gefunden"))
+            item.setToolTip(f"{value}\n→ {path}" if value != str(path) else str(path))
+            self.list.addItem(item)
+        n = len(self.files)
+        self.list.setVisible(n > 0)
+        self.list.setFixedHeight(min(n, 5) * 40 + 10)
+        self.empty.setVisible(n == 0)
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        self.remove_btn.setEnabled(bool(self.list.selectedItems()))
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        self.add_paths([u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()])
+        event.acceptProposedAction()
 
 
 class OptionsEditor(QWidget):

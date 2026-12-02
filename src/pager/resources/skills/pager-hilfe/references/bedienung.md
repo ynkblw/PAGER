@@ -16,9 +16,15 @@
 
 ## Workflow ausführen (Assistent)
 
-1. Kachel anklicken. Oben stehen Titel und „Schritt X von Y“, links bzw. oben ein Schrittzähler.
+1. Kachel anklicken. Oben stehen Titel und „Schritt X von Y“, links ein Schrittzähler (bei schmalem
+   Fenster ausgeblendet – dann zeigen Fortschrittsbalken und „Schritt X von Y“ den Stand).
 2. Fragen beantworten. **Pflichtfelder sind mit * markiert**; „Weiter →“ prüft sie.
    - Dateien per Drag & Drop in das Feld ziehen oder „Durchsuchen …“.
+   - **PDFs mit mehr als 100 Seiten** zerlegt beim Start ein Hilfs-Agent in einer eigenen Sitzung
+     vollständig in Markdown-Teile (je 20 Seiten), bevor der eigentliche Auftrag startet – siehe
+     „Lauf und Ergebnis“.
+   - Das **Mausrad** blättert immer die Seite; Zahlen-, Datums- und Auswahlfelder ändern sich dabei nicht
+     (Werte per Tastatur, Pfeilen im Feld oder Klick ändern).
    - Zahlen im deutschen Format (`12.000,5`), Einheiten werden angezeigt.
    - Fragen/Schritte mit Bedingung erscheinen erst, wenn die Bedingung erfüllt ist.
 3. **Agent-Fenster-Schritte**: Dort schreibt man direkt mit dem Agenten (siehe unten). Je nach
@@ -60,6 +66,20 @@ Seite „Übergabe an Copilot Chat“ in drei Schritten:
 
 - Während der Agent arbeitet: Status, Laufzeit, Arbeitsschritte (z. B. „Datei lesen“), offene
   Freigaben/Rückfragen oben auf der Seite; **■ Abbrechen**.
+- **Große PDFs (mehr als 100 Seiten):** Zuerst erscheint „Große PDF wird zerlegt: … (N Seiten, M Teile)“.
+  Ein Hilfs-Agent mit eigenem Kontext überträgt die PDF ohne Auslassungen in Markdown-Dateien
+  (`eingaben/<frage>/<name>_teile/teil_01_seiten_001-020.md` …, Seitenbeginn als `<!-- Seite N -->`,
+  Tabellen als Markdown, Abbildungen beschrieben). Danach bekommt der Haupt-Agent die Prompt-Vorlage
+  und die Liste dieser Teile (statt der gekürzten PDF) mit der Anweisung, alle Teile vollständig zu lesen.
+  Schreibt der Hilfs-Agent einen Teil nicht, ergänzt PAGER ihn aus dem maschinell extrahierten Text
+  (Hinweis „… hat PAGER aus dem extrahierten Text ergänzt“). Im Demo-Modus wird das simuliert, bei
+  „Copilot CLI – Einzelaufruf“ erstellt PAGER die Teile direkt aus dem Text. Gilt nur für PDFs, die im
+  Workflow hochgeladen werden (nicht für feste Dateien) und nicht für Copilot Chat.
+- **Dateinamen der Ergebnisse:** Alle Dateien, die PAGER zurückgibt, heißen
+  `<Workflow>_<Datum>_ATLai.<endung>`, z. B. `Lieferantenbewertung_2026-12-01_ATLai.pdf` (Datum des Laufs,
+  Leerzeichen → „-“, Sonderzeichen entfernt). Mehrere Dateien gleicher Endung: `…_ATLai_2.pdf` usw.
+  PAGER benennt die Dateien des Agenten nach dem Lauf entsprechend um; auch **Markdown speichern …**
+  und **PDF exportieren …** schlagen diesen Namen vor.
 - Ergebnis: Antwort als formatierter Text **oder** (Rückgabe „Nur Dateien“) die Dateien des Agenten
   als Coverflow zum Öffnen und Speichern (**Öffnen**, **Speichern unter …**, **Alle speichern …**).
   Im Text-Modus stehen erstellte Dateien unter der Antwort.
@@ -87,8 +107,17 @@ Freier Chat mit dem KI-Agenten im Stil der Claude-Desktop-App.
 - **✎ Neuer Chat** beginnt neu (neue Sitzung, neuer Ordner). **↻ Neu verbinden** / **Anmelden …**
   erscheinen bei Verbindungsproblemen.
 - Der Agent im Chat kennt PAGER über diesen Skill und nutzt – falls aktiv – Lessons Learned.
-- Ablage: `<Datenordner>/chats/<Datum_Uhrzeit>/` mit `chat.md` (Verlauf) und `anhaenge/`.
-  Frühere Chats lassen sich (noch) nicht in der App wieder öffnen; der Verlauf liegt als Datei vor.
+- **Chat-Verlauf:** **☰** links neben „Chat“ blendet die Liste früherer Chats ein/aus (bei breitem
+  Fenster automatisch sichtbar). Neueste oben, mit Titel (erste Nachricht) und Zeit („Heute, 14:05“).
+  - **Suchen** im Feld „Chats durchsuchen …“ (Titel und Inhalt).
+  - **Klick** öffnet den Chat: Alle Nachrichten erscheinen wieder, oben steht der Titel. Einfach
+    weiterschreiben – PAGER startet eine neue Agent-Sitzung im selben Ordner und schickt mit der ersten
+    neuen Nachricht den bisherigen Verlauf mit (die letzten ca. 40.000 Zeichen), damit der Agent den
+    Zusammenhang kennt. Anhänge liegen weiter in `anhaenge/`.
+  - **Chat löschen** (oder Rechtsklick → Löschen …) entfernt Verlauf und Anhänge nach Rückfrage endgültig.
+  - **✎** in der Liste bzw. **✎ Neuer Chat** beginnt einen neuen Chat.
+- Ablage: `<Datenordner>/chats/<Datum_Uhrzeit>/` mit `chat.json` (Verlauf für die App), `chat.md`
+  (Verlauf zum Lesen) und `anhaenge/`.
 - Nach dem Speichern geänderter Einstellungen verbindet der Chat beim nächsten Senden neu.
 
 ## Verlauf (Seitenleiste → Verlauf)
@@ -106,5 +135,30 @@ klappt Details auf), **Posteingang (n)** (Entwürfe des Agenten bestätigen/verw
 
 ## Einstellungen
 
-Siehe `einstellungen.md`. Schnellweg zur Verbindung: **Einstellungen → PAGER einrichten →
-Einrichtung starten** (Assistent mit automatischem Verbindungstest).
+Siehe `einstellungen.md`. Schnellwege: **Einstellungen → PAGER einrichten → Einführung starten**
+(erklärt PAGER, richtet die Verbindung ein und begleitet den ersten Workflow) oder **Nur Verbindung
+einrichten** (Assistent mit automatischem Verbindungstest).
+
+## Einführung (erster Durchlauf mit Begleitung)
+
+**Einstellungen → PAGER einrichten → Einführung starten** (danach „Einführung wiederholen“):
+1. **Willkommen bei PAGER** – was PAGER kann.
+2. **So läuft ein Workflow** – die vier Schritte: wählen, Fragen beantworten, prüfen & starten, Ergebnis nutzen.
+3. **Verbindung zur KI** – **So lassen** (bestehende Verbindung, nur wenn schon eingerichtet),
+   **KI-Agent verbinden** (öffnet mit „Einrichten …“ den Einrichtungsassistenten; wird er abgebrochen,
+   bleibt die Einführung auf dieser Seite) oder **Erst mal ausprobieren** (Demo-Modus).
+4. **Dein erster Workflow** – Workflow auswählen.
+5. **Los geht’s** → **Workflow starten**. „Später“ schließt die Einführung jederzeit.
+
+Danach begleitet ein blauer Hinweis („EINFÜHRUNG · SCHRITT x VON 4“) oben auf der Seite den Lauf:
+Fragen beantworten → Prüfen & starten → Der Agent arbeitet (bzw. Prompt übergeben bei Copilot Chat) →
+**Geschafft!** mit **Einführung abschließen**. **Beenden** im Hinweis bricht die Begleitung ab; schlägt
+der Lauf fehl, erklärt ein oranger Hinweis, was zu prüfen ist. Abgeschlossen wird auch mit „Neuer
+Durchlauf“ nach dem Ergebnis. PAGER merkt sich das (`intro_done`).
+
+## Fenstergröße
+
+Das Fenster ist frei skalierbar (mindestens 760 × 540 Pixel). Bei schmalem Fenster (unter ca. 1040 Pixel)
+wird die Seitenleiste kompakt: nur Symbole, Namen als Tooltip, Verbindungsstatus als farbiger Punkt.
+Formulare stellen die Beschriftung dann über das Feld, Hinweise brechen um, Knopfleisten und
+Auswahlknöpfe laufen in die nächste Zeile, lange Titel werden mit „…“ gekürzt (voller Text als Tooltip).

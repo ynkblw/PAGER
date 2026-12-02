@@ -39,6 +39,12 @@ AGENTS: dict[str, str] = {
 
 ADAPTER_PACKAGE = "@agentclientprotocol/claude-agent-acp"
 ADAPTER_BINARIES = ("claude-agent-acp", "claude-code-acp")
+# Vorschläge für das Modell (Einstellungen und Workflow-Editor); frei eintragbar
+MODEL_SUGGESTIONS: dict[str, list[str]] = {
+    "claude-code": ["", "opus", "sonnet", "haiku"],
+    "copilot": ["", "auto"],
+    "custom": [""],
+}
 CLAUDE_INSTALL_URL = "https://docs.anthropic.com/en/docs/claude-code/setup"
 COPILOT_INSTALL_URL = "https://docs.github.com/en/copilot/how-tos/copilot-cli"
 NODE_URL = "https://nodejs.org/"
@@ -195,7 +201,7 @@ def build_launch(settings: Settings, scope: dict | None = None) -> AgentLaunch:
             env["CLAUDE_CODE_EXECUTABLE"] = claude
         if model:
             env["ANTHROPIC_MODEL"] = model
-        return AgentLaunch("Claude Code", adapter + extra, env, mcp,
+        return AgentLaunch("Claude Code", adapter + extra, env, mcp, model=model,
                            login_hint="Einstellungen → KI-Agent → „Anmelden …“ (führt „claude auth login“ aus).")
     if agent == "copilot":
         exe = find_copilot(settings)
@@ -207,18 +213,18 @@ def build_launch(settings: Settings, scope: dict | None = None) -> AgentLaunch:
         if model:
             cmd += ["--model", model]
         env = {"COPILOT_GH_HOST": settings.ghe_host.strip()} if settings.ghe_host.strip() else {}
-        return AgentLaunch("GitHub Copilot", cmd + extra, env, mcp,
+        return AgentLaunch("GitHub Copilot", cmd + extra, env, mcp, model=model,
                            login_hint="Einstellungen → KI-Agent → „Anmelden …“ (führt „copilot login“ aus).")
     cmd = split_command(settings.agent_command)
     if not cmd:
         raise AgentSetupError("Für einen eigenen ACP-Agenten bitte den Startbefehl eintragen.")
-    return AgentLaunch(Path(cmd[0]).stem or "ACP-Agent", cmd + extra, {}, mcp)
+    return AgentLaunch(Path(cmd[0]).stem or "ACP-Agent", cmd + extra, {}, mcp, model=model)
 
 
 def create_session(settings: Settings, cwd: Path, scope: dict | None = None) -> AgentSession:
     """Neue (noch nicht gestartete) Sitzung passend zum Übergabe-Modus."""
     if settings.backend == "demo":
-        return DemoAgentSession(settings.permission_policy)
+        return DemoAgentSession(settings.permission_policy, cwd=cwd)
     return AcpSession(build_launch(settings, scope), cwd, settings.permission_policy)
 
 

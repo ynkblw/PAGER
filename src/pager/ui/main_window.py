@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 import shutil
+from dataclasses import asdict
 import sqlite3
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
+    QApplication, QButtonGroup, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -35,18 +36,26 @@ from pager.ui.motion import AnimatedStack, Pill
 from pager.ui.icons import ICON_SIZE, symbol
 from pager.ui.theme import C, app_icon, brand_logo, brand_wordmark
 from pager.ui.widgets.common import label
+from pager.ui.widgets.intro import IntroAssistant
+from pager.ui.widgets.setup_assistant import SetupAssistant
 
 
 class Sidebar(QFrame):
-    """Seitenleiste: ATLAS-AI-Schriftzug, Navigation, unten Einstellungen und Verbindungsstatus."""
+    """Seitenleiste: ATLAS-AI-Schriftzug, Navigation, unten Einstellungen und Verbindungsstatus.
+
+    Bei schmalem Fenster wird sie kompakt (:meth:`set_compact`): nur Symbole, Texte als Tooltip."""
+
+    WIDE, COMPACT = 232, 72
 
     def __init__(self):
         super().__init__()
         self.setObjectName("Sidebar")
-        self.setFixedWidth(232)
+        self.setFixedWidth(self.WIDE)
+        self.compact = False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 30, 14, 16)
         lay.setSpacing(3)
+        self.lay = lay
 
         self.pill = Pill(self)  # Hervorhebung hinter dem gewählten Eintrag (blendet über)
 
@@ -56,18 +65,33 @@ class Sidebar(QFrame):
         logo.setPixmap(brand_logo(150, self.devicePixelRatioF()))
         logo.setToolTip(f"PAGER {__version__}")
         lay.addWidget(logo)
-        lay.addSpacing(5)
+        self.small_logo = QLabel()  # kompakt: App-Symbol statt Schriftzug
+        self.small_logo.setObjectName("Logo")
+        self.small_logo.setAlignment(Qt.AlignCenter)
+        ratio = self.devicePixelRatioF()
+        pix = app_icon().pixmap(40, 40)
+        self.small_logo.setPixmap(pix)
+        self.small_logo.setToolTip(f"PAGER {__version__}")
+        self.small_logo.hide()
+        lay.addWidget(self.small_logo)
+        self.logo_gap = QWidget()
+        self.logo_gap.setFixedHeight(5)
+        lay.addWidget(self.logo_gap)
         word = QLabel()  # „PAGER“ im Stil des Schriftzugs, kleiner und zentriert darunter
         word.setObjectName("Logo")
         word.setAlignment(Qt.AlignCenter)
-        word.setPixmap(brand_wordmark(62, self.devicePixelRatioF()))
+        word.setPixmap(brand_wordmark(62, ratio))
         lay.addWidget(word)
+        self.wide_logo = (logo, self.logo_gap, word)
         lay.addSpacing(28)
 
         self.group = QButtonGroup(self)
         self.buttons: dict[str, QPushButton] = {}
 
+        self.texts: dict[str, str] = {}
+
         def nav(key: str, text: str, icon: str) -> QPushButton:
+            self.texts[key] = text
             btn = QPushButton(f"  {text}")
             btn.setIcon(symbol(icon))
             btn.setIconSize(ICON_SIZE)
@@ -115,20 +139,49 @@ class Sidebar(QFrame):
         b.addSpacing(4)
         b.addWidget(self.dev_badge, 0, Qt.AlignLeft)
         lay.addWidget(box)
+        self.status_box = box
+        self.compact_dot = label("●")  # kompakt: nur der Status-Punkt
+        self.compact_dot.setAlignment(Qt.AlignCenter)
+        self.compact_dot.hide()
+        lay.addWidget(self.compact_dot)
         lay.addSpacing(8)
         version = label(f"PAGER {__version__}", "LogoSub")
         version.setAlignment(Qt.AlignCenter)
         lay.addWidget(version)
+        self.version = version
         devmode.bind(self, self.dev_badge.setVisible)
+
+    def set_compact(self, on: bool) -> None:
+        """Kompakte Seitenleiste für schmale Fenster: nur Symbole, Texte als Tooltip."""
+        if on == self.compact:
+            return
+        self.compact = on
+        self.setFixedWidth(self.COMPACT if on else self.WIDE)
+        self.lay.setContentsMargins(10 if on else 14, 30, 10 if on else 14, 16)
+        for w in self.wide_logo:
+            w.setVisible(not on)
+        self.small_logo.setVisible(on)
+        self.status_box.setVisible(not on)
+        self.compact_dot.setVisible(on)
+        self.compact_dot.setToolTip(f"{self.status_title.text()}\n{self.status_text.text()}")
+        self.version.setText("" if on else f"PAGER {__version__}")
+        for key, btn in self.buttons.items():
+            btn.setText("" if on else f"  {self.texts[key]}")
+            btn.setToolTip(self.texts[key] if on else "")
+        self.set_lessons_badge(getattr(self, "_inbox", 0))
+        if btn := self.group.checkedButton():
+            QTimer.singleShot(0, lambda: self._follow(btn, animated=False))
 
     def set_lessons_badge(self, inbox: int) -> None:
         """Anzahl offener Entwürfe (und erneut aufgetretener Fehler) am Eintrag „Lessons Learned“."""
         btn = self.buttons["lessons"]
+        self._inbox = inbox
         self.lessons_badge.setText(str(inbox) if inbox < 100 else "99+")
         self.lessons_badge.adjustSize()
         self.lessons_badge.move(23, 3)
         self.lessons_badge.setVisible(bool(inbox))
         btn.setToolTip(f"{inbox} Einträge im Posteingang warten auf Prüfung" if inbox else
+                       "Lessons Learned" if self.compact else
                        "Was der Agent früher falsch verstanden hat – und wie es richtig ist")
 
     def _follow(self, btn: QPushButton, animated: bool = True) -> None:
@@ -165,6 +218,12 @@ class Sidebar(QFrame):
             self.status_title.setText("Copilot CLI")
             self.status_text.setText(settings.ghe_host or "github.com")
         self.status_dot.setStyleSheet(f"color: {color}; font-size: 10pt;")
+        self.compact_dot.setStyleSheet(f"color: {color}; font-size: 12pt;")
+        self.compact_dot.setToolTip(f"{self.status_title.text()}\n{self.status_text.text()}")
+
+
+MIN_WIDTH, MIN_HEIGHT = 760, 540
+COMPACT_BELOW = 1040  # Fensterbreite, ab der die Seitenleiste kompakt wird
 
 
 class MainWindow(QMainWindow):
@@ -178,7 +237,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("PAGER")
         self.setWindowIcon(app_icon())
         self.resize(1320, 860)
-        self.setMinimumSize(1180, 720)
+        self.setMinimumSize(MIN_WIDTH, MIN_HEIGHT)  # frei skalierbar; schmal → kompakte Seitenleiste
         user_workflow_dir().mkdir(parents=True, exist_ok=True)
 
         central = QWidget()
@@ -231,6 +290,15 @@ class MainWindow(QMainWindow):
         self.handoff.edit_answers.connect(lambda wf, a: self.start_workflow(wf, a))
         self.handoff.later.connect(self.show_home)
         self.settings_page.saved.connect(self._on_settings_saved)
+        self.settings_page.intro_requested.connect(self.start_intro)
+
+        # Einführung: Begleiter für den ersten Durchlauf
+        self._tour = False
+        self.wizard.stage_changed.connect(self._on_wizard_stage)
+        self.run.finished_state.connect(lambda state: self._tour_stage("done" if state == "done" else "failed"))
+        for page in (self.home, self.wizard, self.run, self.handoff):
+            page.coach.end_requested.connect(lambda: self._end_tour(completed=False))
+            page.coach.finish_requested.connect(lambda: self._end_tour(completed=True))
 
         # Workflow-Verwaltung
         self.settings_page.new_workflow.connect(self.new_workflow)
@@ -294,6 +362,10 @@ class MainWindow(QMainWindow):
         tile = (lambda: self.home.card_for(wf)) if wf is not None else None
         if self._show(self.home, "home", zoom_into=tile):
             self.reload_workflows()  # neue Workflows aus geteilten Ordnern sofort sichtbar
+            if self._tour and self.run.coach.stage != "done":
+                self._tour_stage("home")
+            elif self._tour:  # nach dem ersten Lauf: Einführung ist geschafft
+                self._end_tour(completed=True)
 
     def show_history(self):
         if self._show(self.history, "history"):
@@ -363,6 +435,7 @@ class MainWindow(QMainWindow):
             self._launch_chat(wf, answers)
             return
         self._show(self.run, "home")
+        self._tour_stage("running")
         self.run.start(wf, answers, ctx)
 
     def _launch_chat(self, wf: Workflow, answers: dict):
@@ -384,11 +457,13 @@ class MainWindow(QMainWindow):
         QApplication.restoreOverrideCursor()
         self.handoff.start(wf, answers, ws, prompt, attachments, warnings)
         self._show(self.handoff, "home")
+        self._tour_stage("handoff")
 
     def _handoff_finished(self, ws, wf, meta: dict):
         self.run.show_existing(ws, wf, meta)
         self.run.banner.show_message("success", "Antwort gespeichert – sie ist jetzt auch im Verlauf.")
         self._show(self.run, "home")
+        self._tour_stage("done")
 
     def open_run(self, ws, meta: dict):
         wf = self.workflows.get(meta.get("workflow_id"))
@@ -493,6 +568,61 @@ class MainWindow(QMainWindow):
         self.wizard.start(wf, back_text="←  Zurück zum Editor")
         self.stack.setCurrentWidget(self.wizard)
 
+    # ---- Einführung ---------------------------------------------------------
+    def start_intro(self):
+        """Einführung: erklären, Verbindung einrichten, ersten Workflow wählen und begleitet durchspielen."""
+        if not self.settings_page._apply():  # ungespeicherte Formularwerte nicht verlieren
+            return
+        before = asdict(self.settings)
+
+        def open_setup() -> bool:
+            setup = SetupAssistant(self.settings, dialog)
+            result = setup.exec()
+            setup.deleteLater()
+            return result == QDialog.Accepted
+
+        dialog = IntroAssistant(self.settings, list(self.workflows.values()), open_setup, self)
+        accepted = dialog.exec() == QDialog.Accepted
+        chosen = dialog.chosen
+        dialog.deleteLater()
+        if asdict(self.settings) != before:
+            try:
+                self.settings.save()
+            except OSError as exc:
+                QMessageBox.warning(self, "Einstellungen", f"Speichern fehlgeschlagen: {exc}")
+            self.settings_page.load()
+            self._on_settings_saved()
+        if not accepted or chosen is None:
+            return
+        self._tour = True
+        self.start_workflow(self.workflows.get(chosen.id, chosen))
+
+    def _on_wizard_stage(self, stage: str):
+        self._tour_stage(stage)
+
+    def _tour_stage(self, stage: str):
+        """Zeigt den passenden Hinweis der Einführung auf der jeweiligen Seite (andere ausblenden)."""
+        if not self._tour:
+            return
+        page = {"home": self.home, "questions": self.wizard, "agent": self.wizard, "review": self.wizard,
+                "running": self.run, "done": self.run, "failed": self.run, "handoff": self.handoff}[stage]
+        for p in (self.home, self.wizard, self.run, self.handoff):
+            if p is not page:
+                p.coach.clear()
+        page.coach.show_stage(stage, self.wizard._launch_text() if stage == "review" and self.wizard.wf else "")
+
+    def _end_tour(self, completed: bool):
+        self._tour = False
+        for p in (self.home, self.wizard, self.run, self.handoff):
+            p.coach.clear()
+        if completed and not self.settings.intro_done:
+            self.settings.intro_done = True
+            try:
+                self.settings.save()
+            except OSError:
+                pass
+        self.settings_page._update_hero()
+
     # ---- Sonstiges -------------------------------------------------------
     def _on_running(self, running: bool):
         for btn in self.sidebar.buttons.values():
@@ -505,6 +635,10 @@ class MainWindow(QMainWindow):
         self.chat.settings_changed()
         self.settings_page.show_skills()
         self.reload_workflows()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.sidebar.set_compact(self.width() < COMPACT_BELOW)
 
     def closeEvent(self, event):
         if self.stack.currentWidget() is self.lessons and not self.lessons.confirm_leave():

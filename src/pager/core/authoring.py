@@ -63,7 +63,8 @@ COLORS = ["#3A6FF8", "#1F9D6B", "#8A5CF6", "#E8590C", "#D14343", "#0E9AA7", "#B7
 BACKGROUNDS = ["", "#EAF0FF", "#E3F5EC", "#EFE9FE", "#FDEDE2", "#FCE8E8", "#E1F4F5", "#FBF1DC", "#ECEFF4"]
 
 WORKFLOW_KEYS = ["id", "name", "description", "category", "order", "icon", "color", "background", "version", "owner",
-                 "output_name", "result_mode", "show_prompt_preview", "final_request", "steps", "prompt"]
+                 "output_name", "result_mode", "show_prompt_preview", "final_request", "model", "fixed_files",
+                 "steps", "prompt"]
 STEP_KEYS = ["id", "title", "description", "kind", "show_if", "agent", "questions"]
 AGENT_DEFAULTS: dict[str, Any] = {
     "prompt": "", "auto_start": True, "require_reply": True, "placeholder": "",
@@ -142,6 +143,8 @@ def new_draft() -> dict[str, Any]:
         "result_mode": "text",
         "show_prompt_preview": True,
         "final_request": True,
+        "model": "",
+        "fixed_files": [],
         "steps": [],
         "prompt": "",
     }
@@ -206,8 +209,9 @@ def normalize_draft(data: dict) -> dict[str, Any]:
     data = copy.deepcopy(data or {})
     draft = new_draft() | {"steps": []}
     draft.update({k: v for k, v in data.items() if k in WORKFLOW_KEYS})
-    for key in ("output_name", "description", "prompt", "background"):
+    for key in ("output_name", "description", "prompt", "background", "model"):
         draft[key] = draft.get(key) or ""
+    draft["fixed_files"] = [str(p) for p in draft.get("fixed_files") or [] if str(p).strip()]
     steps = []
     for s in data.get("steps") or []:
         step = {"id": "", "title": "", "description": "", "kind": "questions", "show_if": None,

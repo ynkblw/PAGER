@@ -75,12 +75,22 @@ class Settings:
     # Erweitert
     developer_mode: bool = False  # Protokolle, Prompt-Vorschau, Rohdaten und Freigaben einblenden
     setup_done: bool = False  # Einrichtungsassistent mindestens einmal abgeschlossen
+    intro_done: bool = False  # Einführung (inkl. erstem Workflow-Durchlauf) abgeschlossen
     schema: int = SETTINGS_SCHEMA
     cli_extra_args: list[str] = field(default_factory=list)
     timeout_minutes: int = 30
     runs_dir: str = ""  # leer = Standard im Benutzerprofil
 
     # ------------------------------------------------------------------
+    def with_model(self, model: str) -> "Settings":
+        """Kopie mit festem Modell (z. B. aus dem Workflow); leer = unverändert."""
+        model = (model or "").strip()
+        if not model:
+            return self
+        from dataclasses import replace
+
+        return replace(self, agent_model=model, model=model)
+
     @property
     def runs_path(self) -> Path:
         return Path(self.runs_dir) if self.runs_dir else data_dir() / "runs"

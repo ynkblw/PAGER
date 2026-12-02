@@ -4,9 +4,14 @@ Seitenleiste → **Einstellungen**. Änderungen gelten nach **Speichern** (unten
 Entwicklermodus und Skill-Ordner gelten sofort. Die Einstellungen liegen nur lokal in `settings.json`
 (Pfad siehe `technik.md`).
 
-## PAGER einrichten (Einrichtungsassistent)
+## PAGER einrichten (Einführung und Einrichtungsassistent)
 
-**Einstellungen → PAGER einrichten → Einrichtung starten** (bzw. „Erneut einrichten …“):
+Der Kasten oben hat zwei Knöpfe:
+- **Einführung starten** (nach Abschluss „Einführung wiederholen“) – Einführung im Apple-Stil: erklärt
+  PAGER, richtet die Verbindung ein (bestehende behalten, KI-Agent über den Einrichtungsassistenten oder
+  Demo-Modus), lässt einen ersten Workflow wählen und begleitet dessen Durchlauf mit Hinweisen oben auf
+  jeder Seite. Details in `bedienung.md` → „Einführung“.
+- **Nur Verbindung einrichten** (bzw. „Verbindung erneut einrichten …“) – der Einrichtungsassistent:
 1. **Willkommen**.
 2. **KI-Agent wählen** – Claude Code oder GitHub Copilot CLI. Nur im Entwicklermodus sichtbar; sonst
    wird die GitHub Copilot CLI eingerichtet.
@@ -37,7 +42,8 @@ Liste aller Workflows mit **＋ Neuer Workflow**, **✎ Bearbeiten**, **⧉ Dupl
 | Copilot Chat | Seite, die nach dem Kopieren des Prompts geöffnet wird; leer = `<GHE-Adresse>/copilot`; **↗ Öffnen** testet sie |
 
 Nur bei „Copilot CLI – Einzelaufruf“: **Programm** (leer = `copilot` im PATH suchen), **Modell**,
-**Parameter** (z. B. `--deny-tool=shell`), **Zeitlimit**, **Verbindung testen**, **Bei Copilot anmelden …**.
+**Parameter** (z. B. `--deny-tool=shell`), **Zeitlimit** (nur im Entwicklermodus), **Verbindung testen**,
+**Bei Copilot anmelden …**.
 
 ### KI-Agent über ACP
 
@@ -50,10 +56,10 @@ Nur bei „Copilot CLI – Einzelaufruf“: **Programm** (leer = `copilot` im PA
 | ACP-Adapter | Startbefehl des Adapters, leer = `claude-agent-acp` oder `npx -y @agentclientprotocol/claude-agent-acp` |
 | Copilot CLI | Pfad zu `copilot` (leer = automatisch); wird mit `--acp` gestartet |
 | Startbefehl | nur bei „Eigener ACP-Agent“ |
-| Modell | leer = Standard des Agenten; auch im Agent-Fenster umschaltbar |
+| Modell | leer = Standard des Agenten; auch im Agent-Fenster umschaltbar. Ein Workflow kann ein eigenes festes Modell haben (Editor → Allgemein → KI-Modell), das dann Vorrang hat |
 | Freigaben | nur im Entwicklermodus sichtbar, siehe unten |
 | Parameter | zusätzliche Startparameter, z. B. `--add-dir=C:\Projekte` |
-| Zeitlimit | Höchstdauer des abschließenden Auftrags (Minuten) |
+| Zeitlimit | maximale Laufzeit eines Workflows (Minuten; gilt für den abschließenden Auftrag und das Zerlegen großer PDFs). **Nur im Entwicklermodus sichtbar** |
 | MCP-Server | zusätzliche Werkzeuge für den Agenten (Name, Befehl, Argumente; stdio), z. B. später der TIA-MCP-Server. Der Server „lessons“ ist automatisch dabei |
 
 **Freigaben** (`permission_policy`) für Werkzeugaufrufe des Agenten:
@@ -90,7 +96,8 @@ Schalter: Der Agent ruft passende Lessons ab und meldet Korrekturen als Entwurf.
 
 Schalter, gilt sofort. Blendet ein: Protokoll bei jedem Vorgang (mit Kopieren), Prompt-Vorschau vor
 dem Start und bei der Übergabe, ACP-Rohdaten im Agent-Fenster, Auswahl der Freigaben, Wahl des
-KI-Agenten im Einrichtungsassistenten. Die Seitenleiste zeigt dann „ENTWICKLERMODUS“.
+KI-Agenten im Einrichtungsassistenten, das **Zeitlimit** (maximale Laufzeit eines Workflows). Die
+Seitenleiste zeigt dann „ENTWICKLERMODUS“.
 
 ## settings.json – alle Schlüssel
 
@@ -116,7 +123,8 @@ KI-Agenten im Einrichtungsassistenten. Die Seitenleiste zeigt dann „ENTWICKLER
 | `workflow_dirs` | geteilte Workflow-Ordner | leer |
 | `developer_mode` | Entwicklermodus | `false` |
 | `setup_done` | Einrichtungsassistent abgeschlossen | `false` |
+| `intro_done` | Einführung (inkl. erstem Workflow-Durchlauf) abgeschlossen; Knopf heißt dann „Einführung wiederholen“ | `false` |
 | `schema` | Version des Einstellungsformats (intern) | `2` |
 | `cli_extra_args` | Parameter für den Copilot-CLI-Einzelaufruf | leer |
-| `timeout_minutes` | Zeitlimit des abschließenden Auftrags | `30` |
+| `timeout_minutes` | Zeitlimit: maximale Laufzeit eines Workflows (nur im Entwicklermodus einstellbar) | `30` |
 | `runs_dir` | Verlauf-Ordner | leer = Standard |

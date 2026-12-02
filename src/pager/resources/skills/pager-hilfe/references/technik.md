@@ -28,6 +28,17 @@
 - Alle Agent-Fenster eines Laufs und der abschließende Auftrag nutzen eine Sitzung.
 - Demo-Modus: simulierter Agent ohne KI (`/werkzeug` = Freigabe, `/frage` = Rückfrage).
 
+## Große PDFs, Modell je Workflow
+
+- **Große PDFs** (`core/pdfsplit.py`): Ab mehr als 100 Seiten legt PAGER Seitenbereiche zu je 20 Seiten
+  fest, extrahiert den Rohtext je Teil (`hilfsdateien/pdf-rohtext/`) und startet eine **eigene
+  Agent-Sitzung** (eigener Kontext) mit dem Auftrag, genau diese Markdown-Dateien vollständig zu
+  schreiben. Fehlende Teile ergänzt PAGER aus dem Rohtext. Der Haupt-Prompt verweist auf die Teile.
+- **Modell je Workflow**: `Settings.with_model(workflow.model)` – Claude Code bekommt
+  `ANTHROPIC_MODEL`, die Copilot CLI `--model`; zusätzlich setzt PAGER nach `session/new` die
+  ACP-Konfigurationsoption `model` (`session/set_config_option`), wenn der Agent einen passenden Wert
+  anbietet (Vergleich mit Wert oder Name).
+
 ## Was jede Agent-Sitzung bekommt
 
 Bei jedem Lauf mit Agent (Workflow, Agent-Fenster, Chat) legt PAGER in den Arbeitsordner:
@@ -52,25 +63,28 @@ Bei jedem Lauf mit Agent (Workflow, Agent-Fenster, Chat) legt PAGER in den Arbei
 Umgebungsvariablen `PAGER_CONFIG_DIR` / `PAGER_DATA_DIR` verlegen Einstellungs- bzw. Datenordner.
 
 **Lauf-Ordner** (`runs/<Datum_Uhrzeit>_<workflow-id>/`): `AUFTRAG.md` (vollständiger Prompt),
-`eingaben/<frage>/…` (Kopien der Unterlagen), `ergebnisse/` (Dateien des Agenten), `hilfsdateien/`
-(Skripte/Zwischenstände, nie angezeigt), `agent_<schritt>.md` (Verläufe der Agent-Fenster), das
+`eingaben/<frage>/…` (Kopien der Unterlagen), `eingaben/_fest/` (feste Dateien des Workflows),
+`eingaben/<frage>/<pdf>_teile/*.md` (zerlegte große PDFs), `ergebnisse/` (Dateien des Agenten), `hilfsdateien/`
+(Skripte/Zwischenstände, nie angezeigt; u. a. `pdf-rohtext/` für große PDFs), `agent_<schritt>.md` (Verläufe der Agent-Fenster), das
 Ergebnis (`ergebnis.md` bzw. `output_name`), bei „Nur Dateien“ `AGENT_ANTWORT.md`, `meta.json`
-(Workflow, Antworten, Status, Backend).
+(Workflow, Antworten, Status, Backend). Ergebnis-Dateien werden nach dem Lauf in
+`<Workflow>_<Datum>_ATLai.<endung>` umbenannt (`RunWorkspace.apply_result_names`).
 
 **Chat-Ordner** (`chats/<Datum_Uhrzeit>/`): `anhaenge/` (angehängte Dateien), `ergebnisse/` (vom Agenten
-erstellte Dateien), `chat.md` (Verlauf), `.claude/`, `.github/` (Skills, Hinweise).
+erstellte Dateien), `chat.json` (Verlauf für die App: Titel, Zeiten, Nachrichten), `chat.md` (Verlauf
+zum Lesen), `.claude/`, `.github/` (Skills, Hinweise).
 
 ## Aufbau des Codes (`src/pager/`)
 
 | Ordner | Inhalt |
 |---|---|
 | `app.py`, `__main__.py`, `config.py` | Einstieg (auch `--lessons-mcp`), Einstellungen, Pfade |
-| `core/` | UI-unabhängige Logik: Workflow-Modell (`workflow.py`), Editor-Logik (`authoring.py`), Prompt (`prompting.py`), Text aus Dateien (`extract.py`), Arbeitsordner (`workspace.py`), Skills (`skills.py`), Chat (`chat.py`), Hinweisdateien (`instructions.py`) |
+| `core/` | UI-unabhängige Logik: Workflow-Modell (`workflow.py`), Editor-Logik (`authoring.py`), Prompt (`prompting.py`), Text aus Dateien (`extract.py`), große PDFs zerlegen (`pdfsplit.py`), Arbeitsordner (`workspace.py`), Skills (`skills.py`), Chat (`chat.py`), Hinweisdateien (`instructions.py`) |
 | `agent/` | ACP-Client (`acp.py`), Sitzungen, Ereignisse, Agent-Profile (`profiles.py`), Demo-Agent |
 | `copilot/` | Backends für den abschließenden Auftrag: ACP, Copilot CLI (alt), Demo |
 | `lessons/` | Lessons Learned: Datenbank (`store.py`), MCP-Server (`mcp_server.py`), Einbindung (`provision.py`) |
 | `resources/` | Logo, App-Icon, mitgelieferte Workflows (`workflows/`) und Skills (`skills/`) |
-| `ui/` | Oberfläche: `pages/` (Start, Chat, Assistent, Übergabe, Lauf, Verlauf, Lessons, Einstellungen, Editor), `widgets/`, Theme, Animationen |
+| `ui/` | Oberfläche: `pages/` (Start, Chat, Assistent, Übergabe, Lauf, Verlauf, Lessons, Einstellungen, Editor), `widgets/` (u. a. Einführung `intro.py`, Einrichtungsassistent `setup_assistant.py`), Theme, Animationen |
 
 Erweitern: neuer Fragetyp → `QuestionType` (`core/workflow.py`), Widget in `ui/widgets/fields.py`,
 Eintrag in `QUESTION_TYPES` (`core/authoring.py`). Neues Backend → `copilot.base.Backend`. Weiterer

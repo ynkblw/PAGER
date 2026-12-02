@@ -22,7 +22,10 @@ from pager.ui import devmode
 from pager.ui.motion import ToggleSwitch
 from pager.ui.theme import RESOURCES
 from pager.ui.widgets.agent_setup import AgentSetupPanel
-from pager.ui.widgets.common import Banner, Card, HelpButton, button, hint, label, with_help
+from pager.ui.widgets.common import (
+    Banner, Card, FlexLabel, HelpButton, adapt_forms, button, hint, label, with_help,
+)
+from pager.ui.widgets.editor_widgets import FlowLayout
 from pager.ui.widgets.setup_assistant import SetupAssistant
 
 MODEL_SUGGESTIONS = ["", "auto"]  # weitere Modell-IDs je nach Freigabe in eurer Copilot-Policy
@@ -55,6 +58,7 @@ DEV_HELP = (
 
 class SettingsPage(QWidget):
     saved = Signal()
+    intro_requested = Signal()  # Einführung (Einrichtung + erster Workflow-Durchlauf)
     new_workflow = Signal()
     edit_workflow = Signal(object)  # Workflow
     duplicate_workflow = Signal(object)
@@ -80,7 +84,7 @@ class SettingsPage(QWidget):
 
         root.addWidget(label("Einstellungen", "H1"))
 
-        # ---- Einrichtungsassistent ----------------------------------------
+        # ---- Einrichtung & Einführung ------------------------------------
         hero = QFrame()
         hero.setObjectName("SetupHero")
         hl = QHBoxLayout(hero)
@@ -93,16 +97,24 @@ class SettingsPage(QWidget):
             pix = pix.scaledToWidth(int(64 * ratio), Qt.SmoothTransformation)
             pix.setDevicePixelRatio(ratio)
             icon.setPixmap(pix)
-        hl.addWidget(icon, 0, Qt.AlignVCenter)
+        hl.addWidget(icon, 0, Qt.AlignTop)
         texts = QVBoxLayout()
         texts.setSpacing(3)
         texts.addWidget(label("PAGER einrichten", "H2"))
         self.hero_text = label("", "Muted", wrap=True)
         texts.addWidget(self.hero_text)
-        hl.addLayout(texts, 1)
-        self.setup_btn = button("Einrichtung starten", "large")
+        texts.addSpacing(10)
+        hero_buttons = QWidget()
+        flow = FlowLayout(hero_buttons, spacing=10)
+        self.intro_btn = button("Einführung starten", "large")
+        self.intro_btn.setToolTip("Schritt für Schritt: einrichten und den ersten Workflow gemeinsam durchspielen")
+        self.intro_btn.clicked.connect(self.intro_requested)
+        self.setup_btn = button("Nur Verbindung einrichten")
         self.setup_btn.clicked.connect(self.open_assistant)
-        hl.addWidget(self.setup_btn, 0, Qt.AlignVCenter)
+        flow.addWidget(self.intro_btn)
+        flow.addWidget(self.setup_btn)
+        texts.addWidget(hero_buttons)
+        hl.addLayout(texts, 1)
         root.addWidget(hero)
 
         # ---- Workflows -------------------------------------------------
@@ -125,7 +137,8 @@ class SettingsPage(QWidget):
         wfc.body.addWidget(self.wf_list)
         self.wf_empty = label("Noch keine eigenen Workflows.", "Muted", wrap=True)
         wfc.body.addWidget(self.wf_empty)
-        row = QHBoxLayout()
+        row_host = QWidget()
+        row = FlowLayout(row_host, spacing=8)  # bricht bei schmalem Fenster um
         self.wf_edit = button("✎  Bearbeiten")
         self.wf_dup = button("⧉  Duplizieren")
         self.wf_del = button("Löschen", "danger")
@@ -136,12 +149,9 @@ class SettingsPage(QWidget):
         self.wf_del.clicked.connect(lambda: self._emit_selected(self.delete_workflow))
         imp.clicked.connect(self.import_workflow)
         folder.clicked.connect(self._open_wf_folder)
-        for b in (self.wf_edit, self.wf_dup, imp):
+        for b in (self.wf_edit, self.wf_dup, imp, folder, self.wf_del):
             row.addWidget(b)
-        row.addStretch()
-        row.addWidget(folder)
-        row.addWidget(self.wf_del)
-        wfc.body.addLayout(row)
+        wfc.body.addWidget(row_host)
         root.addWidget(wfc)
 
         # ---- Verbindung ---------------------------------------------------
@@ -152,7 +162,7 @@ class SettingsPage(QWidget):
         for key, text in BACKENDS.items():
             self.backend.addItem(text, key)
         self.backend.currentIndexChanged.connect(self._update_mode)
-        self.mode_hint = label("", "Faint", wrap=True)
+        self.mode_hint = FlexLabel("", "Faint")
         mode_box = QWidget()
         ml = QVBoxLayout(mode_box)
         ml.setContentsMargins(0, 0, 0, 0)
@@ -160,7 +170,6 @@ class SettingsPage(QWidget):
         ml.addWidget(self.backend)
         hint_row = QHBoxLayout()
         hint_row.setSpacing(6)
-        self.mode_hint.setWordWrap(False)
         hint_row.addWidget(self.mode_hint)
         hint_row.addWidget(HelpButton(MODE_HELP, "Übergabe-Modi"), 0, Qt.AlignTop)
         hint_row.addStretch(1)
@@ -213,6 +222,8 @@ class SettingsPage(QWidget):
         self.timeout.setSuffix(" min")
         self.timeout.setMaximumWidth(140)
         self._add_row(cli_form, "Zeitlimit", self.timeout)
+        # Maximale Laufzeit nur im Entwicklermodus
+        devmode.bind(self, lambda on: cli_form.setRowVisible(self.timeout, on))
         row = QHBoxLayout()
         self.test_btn = button("Verbindung testen")
         self.test_btn.clicked.connect(self._test)
@@ -319,6 +330,10 @@ class SettingsPage(QWidget):
         root.addStretch()
 
         self.load()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        adapt_forms(self, self.width() < 820)  # schmal: Beschriftung über dem Feld
 
     # ---- Workflows ---------------------------------------------------
     def set_workflows(self, workflows: list[Workflow]):
@@ -530,10 +545,11 @@ class SettingsPage(QWidget):
         if s.setup_done and s.backend == "acp":
             host = s.ghe_host.split("//")[-1] or "github.com"
             self.hero_text.setText(f"Eingerichtet: {s.backend_label} · {host}")
-            self.setup_btn.setText("Erneut einrichten …")
+            self.setup_btn.setText("Verbindung erneut einrichten …")
         else:
-            self.hero_text.setText("Mit dem KI-Agenten verbinden und testen.")
-            self.setup_btn.setText("Einrichtung starten")
+            self.hero_text.setText("Verbinden, testen und den ersten Workflow gemeinsam durchspielen.")
+            self.setup_btn.setText("Nur Verbindung einrichten")
+        self.intro_btn.setText("Einführung wiederholen" if s.intro_done else "Einführung starten")
 
     def open_assistant(self):
         dialog = SetupAssistant(self.settings, self.window())

@@ -24,6 +24,8 @@
 - **Rechts:** Formular des gewählten Elements, darunter eine **Live-Vorschau**.
 - Kurze graue Hinweise unter Feldern; das **„?“** daneben öffnet die ausführliche Erklärung.
 - Ungespeicherte Änderungen: Beim Verlassen fragt PAGER nach.
+- Bei schmalem Fenster wird die Gliederung schmaler (ohne „Auswahl:“) und die Beschriftungen stehen
+  über den Feldern statt daneben.
 
 ## ⚙️ Allgemein
 
@@ -35,10 +37,12 @@
 | Hintergrund | Farbe der Kachel, Weiß = keine (`background`) |
 | Kategorie | gruppiert die Kacheln auf der Startseite |
 | Rückgabe | **Antwort als Text** oder **Nur Dateien des Agenten** (`result_mode: text / files`) |
-| Abschluss | „Am Ende einen Auftrag an den Agenten senden“ (`final_request`) – aus, wenn schon in Agent-Fenstern gearbeitet wird |
+| Abschluss | „Auftrag am Ende senden“ (`final_request`) – aus, wenn schon in Agent-Fenstern gearbeitet wird |
+| KI-Modell | festes Modell für diesen Workflow (`model`), z. B. `opus`, `sonnet`, `haiku` bei Claude Code; Vorschläge je nach Agent, frei eintragbar. Leer = Modell aus den Einstellungen. Gilt für Agent-Fenster, den abschließenden Auftrag und den Hilfs-Agenten für große PDFs. PAGER startet den Agenten mit diesem Modell und wählt es zusätzlich über die Modell-Option des Agenten aus, falls er sie anbietet |
+| Feste Dateien | Dateien, die bei **jedem Lauf automatisch** mitgegeben werden (`fixed_files`), z. B. Vorlage, Norm, Preisliste. **＋ Datei hinzufügen …**, Drag & Drop, **Entfernen**. ⚠️ „nicht gefunden“ = Datei fehlt (Lauf läuft trotzdem, mit Warnung). Liegt eine Datei im Ordner der Workflow-Datei, wird sie relativ gespeichert und wandert mit einem geteilten Ordner mit; sonst absoluter Pfad |
 | Speicherort | „Meine Workflows (lokal)“ oder ein geteilter Ordner aus Einstellungen → Ablage |
 | Erweitert → ID | Kurzname, zugleich Dateiname (`<id>.yaml`); Umbenennen benennt die Datei beim Speichern um |
-| Erweitert → Ergebnis-Datei | Dateiname der Textantwort im Lauf-Ordner (`output_name`, Standard `ergebnis.md`) |
+| Erweitert → Ergebnis-Datei | Dateiname der Textantwort im Lauf-Ordner (`output_name`, Standard `ergebnis.md`). Zurückgegebene Dateien und Speichervorschläge heißen immer `<Workflow>_<Datum>_ATLai.<endung>` |
 | Erweitert → Reihenfolge | Sortierung auf der Startseite, kleiner = weiter vorne (`order`) |
 
 **Rückgabe „Nur Dateien“:** Der Prompt endet mit einer verbindlichen Anweisung, alle Ergebnisse als
@@ -119,8 +123,8 @@ im Prompt. YAML: `show_if: <id>` (ausgefüllt) oder `show_if: {question: <id>, e
 
 Text, der mit den Antworten gefüllt und an Copilot bzw. den Agenten übergeben wird (Jinja2).
 Ein Klick auf einen **Baustein** fügt ihn an der Cursorposition ein. Leere Vorlage = Standardvorlage
-(alle Antworten als Tabelle, Unterlagen, Ergebnisse der Agent-Fenster). **Standardvorlage als
-Startpunkt einfügen** ersetzt den Text durch diese. Darunter: **👁 Vorschau mit Beispielantworten**.
+(alle Antworten als Tabelle, Unterlagen, Ergebnisse der Agent-Fenster). **Standardvorlage
+einfügen** ersetzt den Text durch diese. Darunter: **👁 Vorschau mit Beispielantworten**.
 Ein Banner warnt vor Fragen, die in der Vorlage nicht vorkommen.
 
 | Baustein | Inhalt |
@@ -145,6 +149,15 @@ Text (bis 60 Seiten), Word als Fließtext, Textformate unverändert. Grenzen: 40
 Warnung ab 100.000 Zeichen Prompt-Länge. Bilder und gescannte PDFs lassen sich nicht einbetten
 (PAGER weist darauf hin). Agenten bekommen die Dateien zusätzlich im Arbeitsordner unter `eingaben/`.
 
+**Feste Dateien** (Allgemein → Feste Dateien) erscheinen wie hochgeladene Unterlagen unter der
+Beschriftung „Feste Unterlagen“ in `{{ dateien_liste }}`, `{{ dateien_pfade }}` und den Anhängen und
+liegen im Arbeitsordner unter `eingaben/_fest/`.
+
+**PDFs mit mehr als 100 Seiten**, die der Nutzer hochlädt, werden bei Agent-Läufen nicht eingebettet:
+Ein Hilfs-Agent zerlegt sie vorab in Markdown-Teile zu je 20 Seiten. In `{{ dateien_liste }}` steht dann
+„Anhang n, zerlegt in M Markdown-Teile“, der Abschnitt „Anhänge“ listet die Pfade der Teile mit
+Seitenbereichen.
+
 ## Testen und Speichern
 
 - **▶ Testen** startet den Workflow im Assistenten („← Zurück zum Editor“).
@@ -168,6 +181,9 @@ background: '#E3F5EC'
 result_mode: files        # text | files
 final_request: true
 output_name: ergebnis.md
+model: sonnet             # leer/fehlt = Modell aus den Einstellungen
+fixed_files:              # bei jedem Lauf mitgeben (relativ zum Workflow-Ordner oder absolut)
+- bewertungsschema.xlsx
 steps:
 - id: grunddaten
   title: Grunddaten
@@ -188,7 +204,8 @@ prompt: |
 ```
 
 Workflow-Schlüssel: `id`, `name`, `description`, `category`, `order`, `icon`, `color`, `background`,
-`version`, `owner`, `output_name`, `result_mode`, `show_prompt_preview`, `final_request`, `steps`, `prompt`.
+`version`, `owner`, `output_name`, `result_mode`, `show_prompt_preview`, `final_request`, `model`,
+`fixed_files`, `steps`, `prompt`.
 Schritt: `id`, `title`, `description`, `kind` (`questions` | `agent`), `show_if`, `agent`, `questions`.
 Frage: `id`, `label`, `type`, `required`, `help`, `placeholder`, `default`, `options`, `min`, `max`,
 `unit`, `filter`, `scale_labels`, `show_if`.

@@ -18,7 +18,7 @@ from pager.agent import profiles as P
 from pager.agent.events import PERMISSION_POLICIES
 from pager.config import Settings
 from pager.ui import devmode
-from pager.ui.widgets.common import Banner, HelpButton, button, clear_layout, hint, label
+from pager.ui.widgets.common import Banner, FlexLabel, HelpButton, button, clear_layout, hint, label
 
 AGENT_HINTS = {
     "claude-code": "Nutzt deine installierte Claude Code CLI und deren Anmeldung.",
@@ -41,11 +41,7 @@ MCP_HELP = (
     "Agent-Sitzung mit (Transport: stdio).<br><br>Argumente durch Leerzeichen trennen, Pfade mit Leerzeichen in "
     "Anführungszeichen setzen.<br><br>Der Server „lessons“ für Lessons Learned ist automatisch dabei und muss "
     "hier nicht eingetragen werden.")
-MODEL_SUGGESTIONS = {
-    "claude-code": ["", "opus", "sonnet", "haiku"],
-    "copilot": ["", "auto"],
-    "custom": [""],
-}
+MODEL_SUGGESTIONS = P.MODEL_SUGGESTIONS
 ICONS = {"ok": "✅", "warn": "⚠️", "error": "⛔", "info": "ℹ️", "pending": "⏳", "idle": "○"}
 
 
@@ -108,7 +104,7 @@ class AgentSetupPanel(QWidget):
         for key, text in P.AGENTS.items():
             self.agent.addItem(text, key)
         self.agent.currentIndexChanged.connect(self._on_agent)
-        self.agent_hint = label("", "Faint", wrap=True)
+        self.agent_hint = FlexLabel("", "Faint")
         self._row("Agent", self._stack(self.agent, self._with_button(self.agent_hint, AGENT_HELP, "KI-Agenten")))
         root.addLayout(form)
 
@@ -171,7 +167,7 @@ class AgentSetupPanel(QWidget):
         for key, text in PERMISSION_POLICIES.items():
             self.policy.addItem(text, key)
         self.policy.currentIndexChanged.connect(self._on_policy)
-        self.policy_hint = label("", "Faint", wrap=True)
+        self.policy_hint = FlexLabel("", "Faint")
         self.policy_row = self._row("Freigaben", self._stack(
             self.policy, self._with_button(self.policy_hint, POLICY_HELP, "Freigaben")))
         self.args = QLineEdit()
@@ -181,7 +177,7 @@ class AgentSetupPanel(QWidget):
         self.timeout.setRange(1, 240)
         self.timeout.setSuffix(" min")
         self.timeout.setMaximumWidth(140)
-        self._row("Zeitlimit", self._hint(self.timeout, "Für den abschließenden Auftrag."))
+        self.timeout_row = self._row("Zeitlimit", self._hint(self.timeout, "Maximale Laufzeit eines Workflows."))
 
         self.mcp = QTableWidget(0, 3)
         self.mcp.setObjectName("OptionsTable")
@@ -211,7 +207,9 @@ class AgentSetupPanel(QWidget):
         root.addLayout(form2)
         self._checks_running = False
         # Freigaben-Auswahl nur im Entwicklermodus (Standard: alles erlauben)
-        devmode.bind(self, lambda on: form2.setRowVisible(self.policy_row, on))
+        # ebenso die maximale Laufzeit (Zeitlimit) eines Workflows
+        devmode.bind(self, lambda on: (form2.setRowVisible(self.policy_row, on),
+                                       form2.setRowVisible(self.timeout_row, on)))
 
     # ---- Aufbau-Helfer ----------------------------------------------------
     def _row(self, text: str, widget: QWidget) -> QWidget:
@@ -240,8 +238,6 @@ class AgentSetupPanel(QWidget):
         lay = QHBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
-        if isinstance(lbl, QLabel):
-            lbl.setWordWrap(False)
         lay.addWidget(lbl)
         lay.addWidget(HelpButton(help_text, title), 0, Qt.AlignTop)
         lay.addStretch(1)

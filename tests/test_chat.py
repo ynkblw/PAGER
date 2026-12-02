@@ -105,3 +105,59 @@ def test_chat_without_agent_shows_hint(tmp_path, monkeypatch):
     page.show()
     assert page.stack.currentWidget() is page.unavailable and page.session is None
     page.close()
+
+
+def test_chat_history_reopen_resume_and_delete(chat, monkeypatch):
+    """Chat-Verlauf: Chats werden gespeichert, lassen sich wieder öffnen, fortsetzen und löschen."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from pager.core.chat import list_chats
+    from pager.ui.pages.chat import AssistantMessage, UserMessage, chats_dir
+
+    page, app = chat
+    page.show()
+    assert _wait(app, lambda: page.session is not None and page.session.ready)
+    page.composer.input.setPlainText("Erste Frage zum Verlauf")
+    page.send()
+    assert _wait(app, lambda: not page.composer.busy and page.current is None)
+    first = page.ws.root
+    assert [m["role"] for m in page.ws.messages] == ["du", "agent"]
+    assert (first / "chat.json").is_file()
+
+    page.new_chat()
+    assert _wait(app, lambda: page.session is not None and page.session.ready)
+    page.composer.input.setPlainText("Zweiter Chat")
+    page.send()
+    assert _wait(app, lambda: not page.composer.busy and page.current is None)
+    chats = list_chats(chats_dir())
+    assert [c.title for c in chats] == ["Zweiter Chat", "Erste Frage zum Verlauf"]
+
+    # Verlaufsleiste zeigt beide Chats, Suche filtert
+    page._show_history(True)
+    assert page.history.list.count() == 2
+    page.history.search.setText("erste")
+    assert page.history.list.count() == 1
+
+    # Alten Chat öffnen: Nachrichten erscheinen, die nächste Nachricht bringt den Verlauf mit
+    page.open_chat(first)
+    widgets = [page.messages.itemAt(i).widget() for i in range(page.messages.count())]
+    assert [type(w) for w in widgets] == [UserMessage, AssistantMessage]
+    assert "Demo-Antwort" in widgets[1].text
+    assert _wait(app, lambda: page.session is not None and page.session.ready)
+    sent = []
+    original = page.session.prompt
+    page.session.prompt = lambda text: (sent.append(text), original(text))
+    page.composer.input.setPlainText("Und weiter")
+    page.send()
+    # Der mitgeschickte Verlauf enthält „/frage“ (Demo-Antwort) → der Demo-Agent stellt eine Rückfrage
+    assert _wait(app, lambda: page.question.request is not None)
+    page.question.request.accept({"question_0": "Blau"})
+    assert _wait(app, lambda: not page.composer.busy and page.current is None)
+    assert "<bisheriger_verlauf>" in sent[0] and "Erste Frage zum Verlauf" in sent[0] and "Und weiter" in sent[0]
+    assert [m["text"] for m in page.ws.messages if m["role"] == "du"] == ["Erste Frage zum Verlauf", "Und weiter"]
+
+    # Löschen (mit Bestätigung)
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    page.delete_chat(first)
+    assert not first.exists() and page.ws is None and page.welcome is not None
+    assert [c.title for c in list_chats(chats_dir())] == ["Zweiter Chat"]

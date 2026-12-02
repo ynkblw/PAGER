@@ -378,6 +378,20 @@ QToolButton#HelpButton:hover {{ background: {C['accent_soft']}; color: {C['accen
 #ChatActivity {{ color: {C['muted']}; font-size: 9pt; }}
 #ChatThinking {{ color: {C['muted']}; font-size: 10pt; }}
 #ChatHello {{ font-size: 24pt; font-weight: 600; color: {C['text']}; }}
+#Coach {{ background: {C['accent_soft']}; border: 1px solid #C9DDFF; border-radius: 14px; }}
+#Coach[kind="done"] {{ background: #E9F8EF; border-color: #BFE8CF; }}
+#Coach[kind="failed"] {{ background: #FFF4E5; border-color: #FFD9A8; }}
+#Coach QLabel {{ background: transparent; }}
+#CoachIcon {{ font-size: 20pt; }}
+#CoachStep {{ color: {C['accent']}; font-size: 8pt; font-weight: 700; letter-spacing: 0.5px; }}
+#CoachTitle {{ font-size: 12pt; font-weight: 650; }}
+#CoachText {{ color: {C['muted']}; }}
+#IntroBig {{ font-size: 54pt; }}
+#ChatHistory {{ background: transparent; border-right: 1px solid {C['border']}; }}
+QListWidget#ChatList {{ background: transparent; border: none; }}
+QListWidget#ChatList::item {{ padding: 8px 10px; border-radius: 8px; margin: 1px 0; color: {C['text']}; }}
+QListWidget#ChatList::item:hover {{ background: {C['surface_alt']}; }}
+QListWidget#ChatList::item:selected {{ background: {C['accent_soft']}; color: {C['text']}; }}
 #ChatStatus {{ color: {C['faint']}; font-size: 9pt; padding-right: 6px; }}
 #ChatStatus[state="ready"] {{ color: {C['success']}; }}
 #ChatStatus[state="busy"] {{ color: {C['accent']}; }}

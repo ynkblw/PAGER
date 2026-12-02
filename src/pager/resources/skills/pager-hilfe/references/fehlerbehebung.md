@@ -20,6 +20,12 @@
 | Beispiel-Workflow lässt sich nicht ändern/löschen | Mitgelieferte Beispiele sind schreibgeschützt; Bearbeiten legt eine Kopie an; ausblenden unter Ablage → Beispiele |
 | Skill wird nicht gefunden | Aufbau prüfen: Ordner mit `SKILL.md` oder `.md` mit YAML-Kopf (`---`, `name`, `description`, `---`); **↻ Neu einlesen** |
 | Lesson wird vom Agenten nicht genutzt | Status „Bestätigt“? Geltungsbereich passend (Projekt = Workflow-Name)? **Abruftest** im Editor; Lessons Learned in den Einstellungen eingeschaltet? Nur bei „KI-Agent über ACP“ |
+| „Feste Datei des Workflows nicht gefunden: …“ | Die Datei wurde verschoben/gelöscht oder liegt auf einem nicht verbundenen Laufwerk. Workflow bearbeiten → Allgemein → Feste Dateien (⚠️ markiert) neu hinzufügen. Der Lauf läuft ohne sie weiter |
+| „… Teilen hat der Hilfs-Agent nicht geschrieben – PAGER hat sie aus dem extrahierten Text ergänzt.“ | Beim Zerlegen einer großen PDF fehlten Teile (Abbruch, Zeitlimit, Freigaben). Inhalt ist vollständig, aber Tabellen/Layout evtl. ungenauer. Freigaben prüfen (Agent muss Dateien schreiben dürfen) |
+| Lange Wartezeit „Große PDF wird zerlegt …“ | Normal bei PDFs über 100 Seiten: ein Hilfs-Agent überträgt sie vollständig in Markdown. Abbrechen ist jederzeit möglich |
+| Agent nutzt nicht das erwartete Modell | Workflow → Allgemein → KI-Modell prüfen (hat Vorrang vor den Einstellungen); bietet der Agent das Modell nicht an, nutzt er seinen Standard (im Entwicklermodus steht „Modell konnte nicht gesetzt werden“ im Protokoll) |
+| Mausrad verstellt keine Zahlen mehr | So gewollt: Das Mausrad blättert immer die Seite. Werte per Tastatur oder Klick ändern |
+| Zeitlimit fehlt in den Einstellungen | Nur im Entwicklermodus sichtbar (Einstellungen → Entwicklermodus) |
 | Windows/macOS blockiert den Start | Programme sind nicht signiert – siehe `technik.md` |
 
 ## Häufige Fragen
@@ -47,5 +53,13 @@ Chats mit seinen eigenen Werkzeugen. Was er ohne Rückfrage darf, regelt Einstel
 
 **Wie probiere ich PAGER ohne KI aus?** Übergabe „Demo-Modus“ wählen und „Agent-Direktkontakt (Test)“
 starten oder den Chat nutzen.
+
+**Wie finde ich einen früheren Chat wieder?** Chat → **☰** (Verlauf) → Chat anklicken oder im Feld
+„Chats durchsuchen …“ suchen. Weiterschreiben setzt den Chat fort.
+
+**Warum heißen meine Ergebnis-Dateien anders als vom Agenten benannt?** PAGER benennt alle
+zurückgegebenen Dateien einheitlich `<Workflow>_<Datum>_ATLai.<endung>`.
+
+**Kann ich die Einführung wiederholen?** Ja: Einstellungen → PAGER einrichten → **Einführung wiederholen**.
 
 **Gibt es eine englische Oberfläche, einen Installer oder Auto-Update?** Noch nicht (geplant).

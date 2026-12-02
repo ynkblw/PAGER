@@ -55,6 +55,7 @@ class AgentLaunch:
     env: dict[str, str] = field(default_factory=dict)  # zusätzlich zur Umgebung von PAGER
     mcp_servers: list[dict[str, Any]] = field(default_factory=list)  # [{name, command, args}]
     login_hint: str = ""
+    model: str = ""  # gewünschtes Modell; wird nach session/new auch per configOption gesetzt
 
 
 class AcpError(Exception):
@@ -206,15 +207,33 @@ class AcpSession(AgentSession):
 
         self.session_id = new.get("sessionId", "")
         modes = new.get("modes") or {}
+        config_options = self._apply_model(list(new.get("configOptions") or []))
         self._emit(Connected(
             agent_name=agent_name,
             agent_version=str(info.get("version") or ""),
             session_id=self.session_id,
             modes=list(modes.get("availableModes") or []),
             current_mode=modes.get("currentModeId") or "",
-            config_options=list(new.get("configOptions") or []),
+            config_options=config_options,
             auth_methods=list(init.get("authMethods") or []),
         ))
+
+    def _apply_model(self, config_options: list[dict]) -> list[dict]:
+        """Setzt das gewünschte Modell (Einstellung bzw. Workflow), falls der Agent es als Option anbietet."""
+        value = model_option_value(config_options, self.launch.model)
+        if not value:
+            return config_options
+        option = next(o for o in config_options if o.get("category") == "model")
+        if option.get("currentValue") == value:
+            return config_options
+        try:
+            result = self._request("session/set_config_option", {
+                "sessionId": self.session_id, "configId": option.get("id"), "value": value}, 30) or {}
+        except AcpError as exc:
+            self._emit(Status(f"Modell „{self.launch.model}“ konnte nicht gesetzt werden: {exc.message}"))
+            return config_options
+        self._emit(Status(f"Modell: {self.launch.model}"))
+        return list(result.get("configOptions") or config_options)
 
     def _prompt_done(self, call: _Call) -> None:
         if call.error:
@@ -440,6 +459,23 @@ class AcpSession(AgentSession):
 
 # ---------------------------------------------------------------------------
 # Hilfsfunktionen
+
+
+def model_option_value(config_options: list[dict], wanted: str) -> str | None:
+    """Wert der Modell-Option, der zu ``wanted`` passt (Wert oder Name, ohne Groß/klein; sonst Teilwort)."""
+    wanted = (wanted or "").strip().lower()
+    option = next((o for o in config_options if o.get("category") == "model" and o.get("type") == "select"), None)
+    if not wanted or option is None:
+        return None
+    choices = [(str(c.get("value", "")), str(c.get("name", ""))) for c in option.get("options") or []
+               if isinstance(c, dict)]
+    for value, name in choices:
+        if wanted in (value.lower(), name.lower()):
+            return value
+    for value, name in choices:
+        if wanted in value.lower() or wanted in name.lower():
+            return value
+    return None
 
 
 def _mcp_server(server: dict[str, Any]) -> dict[str, Any]:

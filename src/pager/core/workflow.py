@@ -229,7 +229,10 @@ class Workflow(BaseModel):
     # Am Ende einen Auftrag an den Agenten senden. Aus bei Workflows, die schon in Agent-Fenstern
     # mit dem Agenten arbeiten: „Abschließen“ beendet dann ohne weiteren Auftrag.
     final_request: bool = True
-
+    # Dateien, die bei jedem Lauf automatisch mitgegeben werden (z. B. eine Vorlage oder Norm).
+    # Absolute Pfade oder relativ zum Ordner der Workflow-Datei (wandert mit geteilten Ordnern mit).
+    fixed_files: list[str] = Field(default_factory=list)
+    model: str = ""  # festes KI-Modell für diesen Workflow, leer = Modell aus den Einstellungen
 
     source: Path | None = Field(default=None, exclude=True)
 
@@ -292,6 +295,18 @@ class Workflow(BaseModel):
 
     def default_answers(self) -> dict[str, Any]:
         return {q.id: q.default for q in self.questions if q.default is not None}
+
+    def fixed_file_paths(self) -> list[Path]:
+        """Feste Dateien als absolute Pfade (relative Angaben gelten ab dem Ordner der Workflow-Datei)."""
+        return [resolve_fixed_file(p, self.source.parent if self.source else None)
+                for p in self.fixed_files if str(p).strip()]
+
+
+def resolve_fixed_file(value: str, base: Path | None) -> Path:
+    path = Path(str(value).strip()).expanduser()
+    if not path.is_absolute() and base is not None:
+        path = base / path
+    return path
 
 
 # ---------------------------------------------------------------------------

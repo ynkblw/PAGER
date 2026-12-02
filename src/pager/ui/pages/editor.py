@@ -14,14 +14,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pager.agent.profiles import MODEL_SUGGESTIONS
 from pager.config import Settings, user_workflow_dir
 from pager.core import authoring as A
 from pager.core.workflow import AgentStepConfig, Question
 from pager.ui.widgets.agent_console import AgentConsole
 from pager.ui.theme import shadow
-from pager.ui.widgets.common import Banner, Card, HelpButton, button, clear_layout, hint, hline, label
+from pager.ui.widgets.common import (
+    Banner, Card, ElideLabel, FlexLabel, HelpButton, adapt_forms, button, clear_layout, hint, hline, label,
+)
 from pager.ui.widgets.editor_widgets import (
-    ColorSwatches, ConditionEditor, DefaultEditor, EmojiButton, FlowLayout, OptionsEditor, type_combo,
+    ColorSwatches, ConditionEditor, DefaultEditor, EmojiButton, FixedFilesEditor, FlowLayout, OptionsEditor,
+    type_combo,
 )
 from pager.ui.widgets.fields import create_field
 
@@ -93,7 +97,7 @@ class _FormPage(QWidget):
         self.lay.setSpacing(16)
         self.card = Card(spacing=16, margins=26)
         self.title = label(title, "H1")
-        self.subtitle = label(subtitle, "Muted")  # kurz, einzeilig
+        self.subtitle = FlexLabel(subtitle, "Muted")  # kurz, bricht bei schmalem Fenster um
         self.help_btn = HelpButton(help_text, title)
         self.help_btn.setVisible(bool(help_text))
         sub_row = QHBoxLayout()
@@ -113,15 +117,30 @@ class _FormPage(QWidget):
             self.changed.emit()
 
 
+
 # ---------------------------------------------------------------------------
 # Allgemein
+
+
+FIXED_FILES_HELP = (
+    "Diese Dateien gibt PAGER bei <b>jedem Lauf</b> automatisch mit – z. B. eine Vorlage, eine Norm oder eine "
+    "Preisliste. Der Nutzer muss sie nicht hochladen.<br><br>Im Arbeitsordner des Laufs liegen sie unter "
+    "<code>eingaben/_fest/</code>, in der Prompt-Vorlage erscheinen sie in <code>{{ dateien_liste }}</code> und "
+    "<code>{{ dateien_pfade }}</code> als „Feste Unterlagen“. Bei Copilot Chat wird ihr Inhalt eingebettet.<br><br>"
+    "Dateien im Ordner der Workflow-Datei werden relativ gespeichert und wandern mit einem geteilten Ordner mit.")
+MODEL_HELP = (
+    "Legt fest, mit welchem KI-Modell dieser Workflow arbeitet – unabhängig von der Einstellung "
+    "<i>Verbindung zur KI → Modell</i>. Gilt für Agent-Fenster und den abschließenden Auftrag.<br><br>"
+    "Beispiele für Claude Code: <code>opus</code>, <code>sonnet</code>, <code>haiku</code>. Bietet der Agent das "
+    "Modell nicht an, arbeitet er mit seinem Standard.<br><br>Leer = Modell aus den Einstellungen.")
 
 
 class GeneralForm(_FormPage):
     location_changed = Signal(object)  # Path
 
-    def __init__(self):
+    def __init__(self, settings: Settings | None = None):
         super().__init__("Allgemein", "Name und Aussehen auf der Startseite.")
+        self.settings = settings or Settings()
         self.draft: dict = {}
 
         self.name = QLineEdit()
@@ -134,36 +153,44 @@ class GeneralForm(_FormPage):
         _row(self.form, "Beschreibung", self.description)
 
         look = QWidget()
-        lr = QHBoxLayout(look)
-        lr.setContentsMargins(0, 0, 0, 0)
-        lr.setSpacing(16)
+        lr = FlowLayout(look, spacing=16)  # bricht bei schmalem Fenster um
         self.icon = EmojiButton()
         lr.addWidget(self.icon)
         self.colors = ColorSwatches()
-        lr.addWidget(self.colors, 1)
+        lr.addWidget(self.colors)
         _row(self.form, "Symbol & Farbe", look)
         self.background = ColorSwatches(A.BACKGROUNDS)
         _row(self.form, "Hintergrund", self.background, "Farbe der Kachel. Weiß = keine.")
 
         self.category = QComboBox()
         self.category.setEditable(True)
-        self.category.setMinimumWidth(280)
+        self.category.setMinimumWidth(200)
         _row(self.form, "Kategorie", self.category, "Gruppiert die Kacheln.")
 
         self.result_mode = QComboBox()
         for key, text in RESULT_MODES.items():
             self.result_mode.addItem(text, key)
-        self.result_mode.setMinimumWidth(280)
+        self.result_mode.setMinimumWidth(200)
         _row(self.form, "Rückgabe", self.result_mode, "Was am Ende angezeigt wird.",
              "<b>Antwort als Text</b>: PAGER zeigt die Antwort des Agenten.<br><br>"
              "<b>Nur Dateien</b>: Die Chat-Antwort wird nicht angezeigt. PAGER listet stattdessen die Dateien, die "
              "der Agent im Arbeitsordner anlegt, zum Öffnen und Speichern.<br><br>Gilt für „KI-Agent über ACP“ und "
              "den Demo-Modus – bei Copilot Chat wird immer die eingefügte Antwort gezeigt.")
-        self.final_request = QCheckBox("Am Ende einen Auftrag an den Agenten senden")
+        self.final_request = QCheckBox("Auftrag am Ende senden")
         _row(self.form, "Abschluss", self.final_request, "Aus, wenn schon in Agent-Fenstern gearbeitet wird.",
              "Abschalten bei Workflows, in denen schon vorher in Agent-Fenstern mit dem Agenten gearbeitet wird. "
              "„Abschließen“ beendet den Workflow dann ohne weiteren Auftrag – angezeigt werden die Dateien des "
              "Agenten bzw. die Angaben und Gesprächsverläufe. Die Prompt-Vorlage wird dann nicht genutzt.")
+
+        self.model = QComboBox()
+        self.model.setEditable(True)
+        self.model.setMinimumWidth(200)
+        self.model.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        _row(self.form, "KI-Modell", self.model, "Leer = Modell aus den Einstellungen.", MODEL_HELP)
+
+        self.fixed_files = FixedFilesEditor()
+        _row(self.form, "Feste Dateien", self.fixed_files, "Gehen bei jedem Lauf automatisch mit.",
+             FIXED_FILES_HELP)
 
         self.location = QComboBox()
         self.location_row = _row(self.form, "Speicherort", self.location)
@@ -196,6 +223,8 @@ class GeneralForm(_FormPage):
         self.result_mode.currentIndexChanged.connect(
             lambda: self._set("result_mode", self.result_mode.currentData()))
         self.final_request.toggled.connect(self._on_final_request)
+        self.model.currentTextChanged.connect(lambda v: self._set("model", v.strip()))
+        self.fixed_files.changed.connect(lambda: self._set("fixed_files", list(self.fixed_files.files)))
         self.location.currentIndexChanged.connect(
             lambda: not self._loading and self.location_changed.emit(self.location.currentData()))
 
@@ -216,6 +245,13 @@ class GeneralForm(_FormPage):
         self.order.setValue(int(draft.get("order") or 100))
         self.result_mode.setCurrentIndex(max(0, self.result_mode.findData(draft.get("result_mode") or "text")))
         self.final_request.setChecked(draft.get("final_request", True) is not False)
+        self.model.clear()
+        self.model.addItems(MODEL_SUGGESTIONS.get(self.settings.agent, [""]))
+        default = self.settings.agent_model.strip() or "Standard des Agenten"
+        self.model.lineEdit().setPlaceholderText(f"wie Einstellungen ({default})")
+        self.model.setCurrentText(draft.get("model") or "")
+        base = source.parent if source is not None else target
+        self.fixed_files.load(draft.get("fixed_files") or [], base)
 
         self.location.clear()
         for text, path in locations:
@@ -330,7 +366,7 @@ class StepForm(_FormPage):
 
         # Live-Vorschau des Agent-Fensters
         self.preview_card = Card(spacing=12, margins=22)
-        self.preview_card.body.addWidget(label("👁  So sieht das Agent-Fenster aus (Beispielinhalt)", "H3"))
+        self.preview_card.body.addWidget(label("👁  So sieht das Agent-Fenster aus (Beispielinhalt)", "H3", wrap=True))
         self.preview_host = QVBoxLayout()
         self.preview_card.body.addLayout(self.preview_host)
         self.lay.addWidget(self.preview_card)
@@ -525,7 +561,7 @@ class QuestionForm(_FormPage):
         # Live-Vorschau
         self.preview_card = Card(spacing=12, margins=22)
         head = QHBoxLayout()
-        head.addWidget(label("👁  So sieht die Frage im Workflow aus", "H3"), 1)
+        head.addWidget(label("👁  So sieht die Frage im Workflow aus", "H3", wrap=True), 1)
         self.preview_card.body.addLayout(head)
         self.preview_host = QVBoxLayout()
         self.preview_card.body.addLayout(self.preview_host)
@@ -709,14 +745,15 @@ class PromptForm(_FormPage):
                                        "(alle Antworten als Tabelle + Dateiliste).")
         self.card.body.addWidget(self.editor)
         row = QHBoxLayout()
-        self.std_btn = button("Standardvorlage als Startpunkt einfügen")
+        self.std_btn = button("Standardvorlage einfügen")
+        self.std_btn.setToolTip("Standardvorlage als Startpunkt einfügen")
         self.std_btn.clicked.connect(self._insert_default)
         row.addWidget(self.std_btn)
         row.addStretch()
         self.card.body.addLayout(row)
 
         self.preview_card = Card(spacing=10, margins=22)
-        self.preview_card.body.addWidget(label("👁  Vorschau mit Beispielantworten", "H3"))
+        self.preview_card.body.addWidget(label("👁  Vorschau mit Beispielantworten", "H3", wrap=True))
         self.preview = QPlainTextEdit()
         self.preview.setReadOnly(True)
         self.preview.setFont(mono)
@@ -870,8 +907,8 @@ class WorkflowEditorPage(QWidget):
         head.addWidget(self.head_icon)
         titles = QVBoxLayout()
         titles.setSpacing(0)
-        self.head_title = label("", "H2")
-        self.head_sub = label("", "Faint")
+        self.head_title = ElideLabel("", "H2")
+        self.head_sub = ElideLabel("", "Faint")
         titles.addWidget(self.head_title)
         titles.addWidget(self.head_sub)
         head.addLayout(titles, 1)
@@ -894,7 +931,10 @@ class WorkflowEditorPage(QWidget):
 
         # Gliederung
         outline = Card(margins=14, spacing=10)
-        outline.setFixedWidth(300)
+        outline.setMinimumWidth(230)
+        outline.setMaximumWidth(300)
+        outline.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        self.outline = outline
         shadow(outline, blur=16, y=2, alpha=10)
         outline.body.addWidget(label("Aufbau", "H3"))
         self.tree = OutlineTree()
@@ -943,7 +983,8 @@ class WorkflowEditorPage(QWidget):
         self.down_btn.clicked.connect(lambda: self._move(1))
         self.dup_btn.clicked.connect(self._duplicate)
         self.del_btn.clicked.connect(self._delete)
-        tools.addWidget(label("Auswahl:", "Faint"))
+        self.tools_label = label("Auswahl:", "Faint")
+        tools.addWidget(self.tools_label)
         for b in (self.up_btn, self.down_btn, self.dup_btn, self.del_btn):
             b.setFixedWidth(40)
             tools.addWidget(b)
@@ -953,10 +994,9 @@ class WorkflowEditorPage(QWidget):
 
         # Formulare
         self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setWidgetResizable(True)  # waagerecht nur bei sehr schmalem Fenster scrollbar
         self.stack = QStackedWidget()
-        self.general = GeneralForm()
+        self.general = GeneralForm(settings)
         self.step_form = StepForm()
         self.question_form = QuestionForm()
         self.prompt_form = PromptForm()
@@ -976,12 +1016,30 @@ class WorkflowEditorPage(QWidget):
 
         self.validate_timer = QTimer(self, singleShot=True, interval=400)
         self.validate_timer.timeout.connect(self._validate)
+        self._fit_stack(0)  # nur das sichtbare Formular bestimmt die Mindestbreite
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._adapt()
+        QTimer.singleShot(0, self._adapt)  # nach dem Anpassen der Unterwidgets erneut messen
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, self._adapt)
+
+    def _adapt(self):
+        """Responsiv: schmale Gliederung und Beschriftungen über den Feldern bei wenig Platz."""
+        wide = self.width() >= 1000
+        self.outline.setFixedWidth(300 if wide else 230)
+        self.tools_label.setVisible(wide)
+        adapt_forms(self.stack, self.scroll.viewport().width() < 600)
 
     def _fit_stack(self, index: int):
         for i in range(self.stack.count()):
             policy = QSizePolicy.Preferred if i == index else QSizePolicy.Ignored
             self.stack.widget(i).setSizePolicy(policy, policy)
         self.stack.adjustSize()
+        QTimer.singleShot(0, self._adapt)
 
     # ---- Öffnen -------------------------------------------------------
     def set_categories(self, categories: list[str]):
@@ -1282,6 +1340,8 @@ class WorkflowEditorPage(QWidget):
     def _on_location(self, path: Path):
         if path:
             self.target_dir = path
+            if self.source is None:  # relative feste Dateien gelten ab dem neuen Ordner
+                self.general.fixed_files.rebase(path)
             self._update_header()
 
     def _mark_dirty(self):
@@ -1358,6 +1418,8 @@ class WorkflowEditorPage(QWidget):
         if errors:
             self._validate()
             return
+        # Relative feste Dateien gelten ab dem Ordner der Workflow-Datei
+        wf.source = self.source or (self.target_dir / f"{self.draft['id']}.yaml")
         self.test_requested.emit(wf)
 
     def confirm_leave(self) -> bool:

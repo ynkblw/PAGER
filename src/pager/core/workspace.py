@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,6 +57,24 @@ def relevant_files(files: list[Path], root: Path) -> list[Path]:
     files = [f for f in files if not (f.suffix.lower() in _SOURCE_SUFFIXES and f.with_suffix("") in final)]
     documents = [f for f in files if f.suffix.lower() not in _SCRIPT_SUFFIXES]
     return documents or files
+
+
+# Namensregel für Ergebnis-Dateien, die PAGER zurückgibt: <Workflow>_<Datum>_ATLai.<endung>
+RESULT_SUFFIX = "ATLai"
+
+
+def workflow_slug(name: str) -> str:
+    """Workflow-Name als Teil eines Dateinamens (ohne Sonderzeichen, Leerzeichen → „-“)."""
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f()\[\]{}]', "", name or "")
+    text = re.sub(r"[\s_]+", "-", text.strip())
+    text = re.sub(r"-{2,}", "-", text).strip("-.")
+    return text[:60].rstrip("-.") or "Workflow"
+
+
+def result_name(workflow_name: str, day: dt.date, suffix: str, n: int = 1) -> str:
+    """``Lieferantenbewertung_2026-12-01_ATLai.pdf`` – ab der zweiten Datei gleicher Endung mit ``_2``."""
+    base = f"{workflow_slug(workflow_name)}_{day.isoformat()}_{RESULT_SUFFIX}"
+    return f"{base}{'' if n <= 1 else f'_{n}'}{suffix.lower()}"
 
 
 def _json_default(value: Any) -> Any:
@@ -181,6 +200,35 @@ class RunWorkspace:
         path.write_text(text, encoding="utf-8")
         return path
 
+    def apply_result_names(self, workflow_name: str, day: dt.date | None = None) -> list[Path]:
+        """Benennt die Ergebnis-Dateien nach der Regel ``<Workflow>_<Datum>_ATLai.<endung>`` um.
+
+        Dateien, die schon so heißen, bleiben unverändert. Liefert die Ergebnis-Dateien danach."""
+        day = day or self.run_date()
+        files = self.result_files()
+        pattern = re.compile(re.escape(result_name(workflow_name, day, "")) + r"(_\d+)?\.[^.]+$", re.I)
+        taken = {f.name.lower() for f in files if pattern.fullmatch(f.name)}
+        for f in files:
+            if pattern.fullmatch(f.name):
+                continue
+            n = 1
+            while (name := result_name(workflow_name, day, f.suffix, n)).lower() in taken \
+                    or (f.parent / name).exists():
+                n += 1
+            try:
+                f.rename(f.parent / name)
+            except OSError:
+                continue
+            taken.add(name.lower())
+        return self.result_files()
+
+    def run_date(self) -> dt.date:
+        """Datum des Laufs (aus meta.json, sonst heute)."""
+        try:
+            return dt.datetime.fromisoformat(self.read_meta().get("created") or "").date()
+        except (TypeError, ValueError):
+            return dt.date.today()
+
     def read_result(self) -> str:
         name = self.read_meta().get("result_file")
         if name and (self.root / name).exists():
@@ -191,6 +239,8 @@ class RunWorkspace:
 def attachment_warnings(attachments: list[Attachment], prompt_chars: int) -> list[str]:
     warnings = []
     for a in attachments:
+        if a.split:
+            continue
         if a.error:
             warnings.append(f"{a.name}: Inhalt konnte nicht gelesen werden ({a.error}) – bitte im Chat anhängen.")
         elif not a.embedded:
