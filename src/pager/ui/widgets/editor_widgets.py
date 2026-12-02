@@ -201,16 +201,15 @@ class FixedFilesEditor(QWidget):
         lay.addWidget(self.list)
         self.empty = label("Keine – Dateien hier ablegen oder hinzufügen.", "Faint", wrap=True)
         lay.addWidget(self.empty)
-        row = QHBoxLayout()
-        row.setSpacing(6)
+        row_host = QWidget()
+        row = FlowLayout(row_host, spacing=6)  # bricht bei schmalem Fenster um
         self.add_btn = button("＋ Datei hinzufügen …", "ghost")
         self.add_btn.clicked.connect(self._pick)
         self.remove_btn = button("Entfernen", "ghost")
         self.remove_btn.clicked.connect(self._remove)
         row.addWidget(self.add_btn)
         row.addWidget(self.remove_btn)
-        row.addStretch()
-        lay.addLayout(row)
+        lay.addWidget(row_host)
 
     def load(self, files: list[str], base: Path | None) -> None:
         self.files = list(files or [])

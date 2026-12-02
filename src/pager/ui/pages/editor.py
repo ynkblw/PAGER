@@ -931,7 +931,7 @@ class WorkflowEditorPage(QWidget):
 
         # Gliederung
         outline = Card(margins=14, spacing=10)
-        outline.setMinimumWidth(230)
+        outline.setMinimumWidth(200)
         outline.setMaximumWidth(300)
         outline.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         self.outline = outline
@@ -1030,7 +1030,7 @@ class WorkflowEditorPage(QWidget):
     def _adapt(self):
         """Responsiv: schmale Gliederung und Beschriftungen über den Feldern bei wenig Platz."""
         wide = self.width() >= 1000
-        self.outline.setFixedWidth(300 if wide else 230)
+        self.outline.setFixedWidth(300 if wide else 220 if self.width() >= 760 else 200)
         self.tools_label.setVisible(wide)
         adapt_forms(self.stack, self.scroll.viewport().width() < 600)
 

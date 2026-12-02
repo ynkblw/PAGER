@@ -57,17 +57,26 @@ def _wf(**extra) -> Workflow:
 
 
 def _pdf(path: Path, pages: int) -> Path:
-    """PDF mit Text auf jeder Seite (über Qt, ohne weitere Abhängigkeiten)."""
-    from PySide6.QtGui import QPageSize, QPainter, QPdfWriter
-
-    writer = QPdfWriter(str(path))
-    writer.setPageSize(QPageSize(QPageSize.A4))
-    painter = QPainter(writer)
+    """PDF mit Text auf jeder Seite – von Hand geschrieben (Standardschrift Helvetica), damit sie auf
+    allen Systemen gleich ist (Qt im Offscreen-Modus hat unter Windows keine Schriften)."""
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>",
+               "<< /Type /Pages /Kids [{}] /Count {} >>".format(
+                   " ".join(f"{4 + 2 * i} 0 R" for i in range(pages)), pages),
+               "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     for i in range(1, pages + 1):
-        if i > 1:
-            writer.newPage()
-        painter.drawText(200, 400, f"Inhalt der Seite {i} Kennwort-{i:03d}")
-    painter.end()
+        stream = f"BT /F1 14 Tf 72 720 Td (Inhalt der Seite {i} Kennwort-{i:03d}) Tj ET"
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                       f"/Resources << /Font << /F1 3 0 R >> >> /Contents {5 + 2 * (i - 1)} 0 R >>")
+        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
+    out, offsets = b"%PDF-1.4\n", []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    path.write_bytes(out)
     return path
 
 
@@ -256,6 +265,17 @@ def test_timeout_only_in_developer_mode(qapp):
 # 6. Responsiv, 4. Einführung
 
 
+def _widest(page) -> str:
+    """Diagnose für Fehlermeldungen: die breitesten sichtbaren Elemente einer Seite."""
+    from PySide6.QtWidgets import QWidget
+
+    rows = sorted(((max(w.minimumSizeHint().width(), w.minimumWidth()), type(w).__name__, w.objectName(),
+                    w.text()[:25] if callable(getattr(w, "text", None)) else "")
+                   for w in page.findChildren(QWidget) if w.isVisibleTo(page)), reverse=True)
+    m = page.fontMetrics()
+    return f"Schriftbreite 'Beschreibung'={m.horizontalAdvance('Beschreibung')}px; " + "; ".join(map(str, rows[:10]))
+
+
 def test_window_is_responsive(qapp):
     from pager.ui.main_window import MIN_WIDTH, MainWindow
 
@@ -271,13 +291,15 @@ def test_window_is_responsive(qapp):
         win.editor._select(key)
         for _ in range(20):
             qapp.processEvents()
-        assert win.editor.scroll.horizontalScrollBar().maximum() == 0, f"Editor › {key} zu breit"
+        assert win.editor.scroll.horizontalScrollBar().maximum() == 0, \
+            f"Editor › {key} zu breit (Ansicht {win.editor.scroll.viewport().width()} px): " \
+            + _widest(win.editor.stack.currentWidget())
     win.editor.dirty = False
     win.show_settings()
     for _ in range(20):
         qapp.processEvents()
     scroll = win.settings_page.findChild(type(win.editor.scroll))
-    assert scroll.horizontalScrollBar().maximum() == 0, "Einstellungen zu breit"
+    assert scroll.horizontalScrollBar().maximum() == 0, "Einstellungen zu breit: " + _widest(win.settings_page)
     win.resize(1300, 820)
     _wait(qapp, lambda: not win.sidebar.compact, 3)
     assert win.sidebar.width() == win.sidebar.WIDE
