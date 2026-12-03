@@ -438,6 +438,7 @@ uv run python scripts/build.py --onefile --package   # Windows: dist\PAGER\PAGER
 - [x] Chat mit dem Agenten (Anhänge, Rückfragen) und mitgelieferter Hilfe-Skill `pager-hilfe`
 - [x] Chat: frühere Chats wieder öffnen (0.6.0)
 - [x] Einführung, feste Dateien, Modell je Workflow, große PDFs, responsives Fenster (0.6.0)
+- [x] Entwicklermodus in Lila, „CLI“-Fenster mit der rohen Ausgabe je Agent (0.6.1)
 - [ ] Lessons: KI-Ausfüllhilfe, semantische Suche (Embeddings), „Als Lesson speichern“ im Chat, Statistikseite
 - [ ] Umstellung auf die GitHub Copilot CLI (`copilot --acp`) auf der Ziel-GHE
 - [ ] TIA-Integration über Agent-Fenster und TIA-MCP-Server

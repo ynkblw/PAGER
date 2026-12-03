@@ -34,6 +34,11 @@ C = {
     "warning_soft": "#FFF6E5",
     "danger": "#D93025",
     "danger_soft": "#FDEDEC",
+    # Lila = Erkennungsfarbe des Entwicklermodus (nur für Entwickleroptionen verwenden)
+    "dev": "#7C3AED",
+    "dev_hover": "#6D28D9",
+    "dev_soft": "#F3EEFF",
+    "dev_border": "#C4B0F7",
 }
 
 
@@ -315,9 +320,9 @@ QListWidget#WorkflowList::item:selected {{ background: {C['accent_soft']}; color
 QListWidget {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 10px; }}
 
 /* ---------- Entwicklerprotokoll ---------- */
-#DevLog {{ background: #1C1C1E; border: 1px solid #2C2C2E; border-radius: 12px; }}
+#DevLog {{ background: #1C1C1E; border: 1px solid {C['dev']}; border-radius: 12px; }}
 #DevLog QLabel {{ background: transparent; color: #AEAEB2; }}
-#DevLogTitle {{ color: #F2F2F7; font-weight: 600; font-size: 9pt; }}
+#DevLogTitle {{ color: #D8C8FF; font-weight: 600; font-size: 9pt; }}
 QListWidget#DevLogList {{
     background: transparent; border: none; color: #D1D1D6; padding: 0 2px;
     font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9pt;
@@ -325,9 +330,9 @@ QListWidget#DevLogList {{
 QListWidget#DevLogList::item {{ padding: 2px 4px; border: none; }}
 QListWidget#DevLogList QScrollBar::handle:vertical {{ background: rgba(255, 255, 255, 0.22); }}
 QPushButton#DevLogButton {{ background: transparent; border: none; color: #8E8E93; padding: 2px 6px; font-size: 9pt; }}
-QPushButton#DevLogButton:hover {{ color: #F2F2F7; }}
-#DevBadge, #Sidebar #DevBadge {{
-    background: #1C1C1E; color: #F2F2F7; border-radius: 8px; padding: 2px 8px; font-size: 8pt; font-weight: 600;
+QPushButton#DevLogButton:hover {{ color: #D8C8FF; }}
+#DevBadge, #Sidebar #DevBadge, #Assistant #DevBadge, #CliWindow #DevBadge {{
+    background: {C['dev']}; color: white; border-radius: 8px; padding: 2px 8px; font-size: 8pt; font-weight: 600;
 }}
 
 /* ---------- Agent-Fenster ---------- */
@@ -336,7 +341,7 @@ QPlainTextEdit#AgentOutput {{
     selection-background-color: #0A6CFF;
 }}
 QPlainTextEdit#AgentRaw {{
-    background: #111113; color: #9A9AA0; border: 1px solid #2C2C2E; border-radius: 12px; padding: 8px 10px;
+    background: #111113; color: #9A9AA0; border: 1px solid {C['dev']}; border-radius: 12px; padding: 8px 10px;
 }}
 QPlainTextEdit#AgentInput {{ border-radius: 12px; }}
 QSplitter::handle {{ background: transparent; height: 8px; }}
@@ -347,11 +352,11 @@ QSplitter::handle {{ background: transparent; height: 8px; }}
 #AgentDot[state="error"] {{ color: {C['danger']}; }}
 #PermissionPanel {{ background: {C['warning_soft']}; border: 1px solid #F5DDAE; border-radius: 12px; }}
 #PermissionPanel QLabel {{ background: transparent; }}
-#QuestionPanel {{ background: #F4F0FF; border: 1px solid #DCD0FF; border-radius: 12px; }}
+#QuestionPanel {{ background: {C['accent_soft']}; border: 1px solid #CFE0FF; border-radius: 12px; }}
 #QuestionPanel QLabel {{ background: transparent; }}
-QListWidget#QuestionList {{ background: white; border: 1px solid #DCD0FF; border-radius: 8px; padding: 3px; }}
+QListWidget#QuestionList {{ background: white; border: 1px solid #CFE0FF; border-radius: 8px; padding: 3px; }}
 QListWidget#QuestionList::item {{ padding: 6px 8px; border-radius: 6px; }}
-QListWidget#QuestionList::item:selected {{ background: #8A5CF6; color: white; }}
+QListWidget#QuestionList::item:selected {{ background: {C['accent']}; color: white; }}
 #SetupBox {{ background: {C['surface_alt']}; border: 1px solid {C['border']}; border-radius: 14px; }}
 #SetupBox QLabel {{ background: transparent; }}
 #CheckRow {{ background: {C['surface']}; border: 1px solid {C['border']}; border-radius: 11px; }}
@@ -455,4 +460,45 @@ QPlainTextEdit#CodeEdit {{ font-family: "SF Mono", Menlo, Consolas, monospace; f
 #ChoiceCard[selected="true"] {{ background: #F5F9FF; border: 2px solid {C['accent']}; }}
 #ChoiceCard QLabel {{ background: transparent; }}
 #ChoiceIcon {{ font-size: 30pt; }}
+/* ---------- Entwicklermodus: Lila kennzeichnet alle Entwickleroptionen (devmode.mark) ---------- */
+#DevCard {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #FFFFFF, stop:1 {C['dev_soft']});
+    border: 1px solid {C['dev_border']}; border-radius: 16px;
+}}
+#DevCard QLabel {{ background: transparent; }}
+QLabel[dev="true"] {{ color: {C['dev']}; }}
+QPushButton[dev="true"] {{
+    background: {C['dev_soft']}; color: {C['dev']}; border: 1px solid {C['dev_border']}; font-weight: 600;
+}}
+QPushButton[dev="true"]:hover {{ background: #EADFFF; border-color: {C['dev']}; }}
+QPushButton[dev="true"]:pressed {{ background: #DDCCFF; }}
+QPushButton[dev="true"]:disabled {{ color: #B9A6EE; border-color: #E2D8FB; background: #FAF7FF; }}
+QPushButton[variant="ghost"][dev="true"] {{ background: transparent; border: 1px solid transparent; color: {C['dev']}; }}
+QPushButton[variant="ghost"][dev="true"]:hover {{
+    background: {C['dev_soft']}; border-color: {C['dev_border']}; color: {C['dev']};
+}}
+QPushButton[variant="ghost"][dev="true"]:checked {{ background: {C['dev_soft']}; border-color: {C['dev']}; color: {C['dev']}; }}
+QPushButton[variant="link"][dev="true"] {{ background: transparent; border: none; color: {C['dev']}; }}
+QPushButton[variant="link"][dev="true"]:hover {{ color: {C['dev_hover']}; }}
+QPushButton#CliButton {{ padding: 7px 22px; border-radius: 16px; font-family: "SF Mono", Menlo, Consolas, monospace; }}
+QLineEdit[dev="true"], QPlainTextEdit[dev="true"], QComboBox[dev="true"], QSpinBox[dev="true"] {{
+    border: 1px solid {C['dev_border']};
+}}
+QLineEdit[dev="true"]:hover, QPlainTextEdit[dev="true"]:hover, QComboBox[dev="true"]:hover,
+QSpinBox[dev="true"]:hover {{ border-color: {C['dev']}; }}
+QLineEdit[dev="true"]:focus, QPlainTextEdit[dev="true"]:focus, QComboBox[dev="true"]:focus,
+QSpinBox[dev="true"]:focus {{ border: 1px solid {C['dev']}; }}
+#ChoiceCard[dev="true"]:hover {{ border-color: {C['dev_border']}; }}
+#ChoiceCard[dev="true"][selected="true"] {{ background: {C['dev_soft']}; border: 2px solid {C['dev']}; }}
+#CliWindow {{ background: {C['bg']}; }}
+#CliState {{ color: {C['faint']}; font-size: 9pt; }}
+#CliState[running="true"] {{ color: {C['dev']}; font-weight: 600; }}
+QPlainTextEdit#CliOutput {{
+    background: #140F20; color: #E6DEF7; border: 1px solid {C['dev']}; border-radius: 12px; padding: 8px 10px;
+    selection-background-color: {C['dev']}; selection-color: white;
+}}
+QPlainTextEdit#CliOutput:focus {{ border: 1px solid {C['dev']}; background: #140F20; }}
+QPlainTextEdit#CliOutput QScrollBar::handle:vertical, QPlainTextEdit#CliOutput QScrollBar::handle:horizontal {{
+    background: rgba(216, 200, 255, 0.28);
+}}
 """

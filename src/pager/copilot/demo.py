@@ -37,6 +37,7 @@ class _DemoRun(RunHandle):
 
     def stream(self) -> Iterator[str]:
         self.log("Demo-Modus: Antwort wird simuliert")
+        self.raw("out", "$ demo --prompt prompt.md")
         self._step("d1", "Read prompt.md", "read")
         if self._cancel.wait(1.2):  # "Copilot denkt nach"
             raise RunCancelled()
@@ -46,6 +47,7 @@ class _DemoRun(RunHandle):
         for token in re.findall(r"\S+\s*|\s+", self.text):
             if self._cancel.wait(random.uniform(0.004, 0.02)):
                 raise RunCancelled()
+            self.raw("stdout", token)
             yield token
 
     def _step(self, tool_id: str, title: str, kind: str, status: str = "") -> None:

@@ -95,9 +95,15 @@ Schalter: Der Agent ruft passende Lessons ab und meldet Korrekturen als Entwurf.
 ## Entwicklermodus
 
 Schalter, gilt sofort. Blendet ein: Protokoll bei jedem Vorgang (mit Kopieren), Prompt-Vorschau vor
-dem Start und bei der Übergabe, ACP-Rohdaten im Agent-Fenster, Auswahl der Freigaben, Wahl des
-KI-Agenten im Einrichtungsassistenten, das **Zeitlimit** (maximale Laufzeit eines Workflows). Die
+dem Start und bei der Übergabe, ACP-Rohdaten im Agent-Fenster, den Knopf **>_ CLI** (rohe Ausgabe der
+arbeitenden Agenten, je Agent ein eigenes Fenster – siehe `bedienung.md`), Auswahl der Freigaben, Wahl
+des KI-Agenten im Einrichtungsassistenten, das **Zeitlimit** (maximale Laufzeit eines Workflows). Die
 Seitenleiste zeigt dann „ENTWICKLERMODUS“.
+
+**Erkennungsfarbe Lila:** Der Schalter selbst, die Karte „Entwicklermodus“, das Abzeichen in der
+Seitenleiste und alle Entwickleroptionen im ganzen Programm (Beschriftung und Rahmen von Freigaben und
+Zeitlimit, Prompt-Vorschau, Rohdaten, Protokoll, CLI-Knopf und CLI-Fenster, Agent-Wahl im
+Einrichtungsassistenten) sind lila. Was lila ist, sehen normale Nutzer nicht.
 
 ## settings.json – alle Schlüssel
 

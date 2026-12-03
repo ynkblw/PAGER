@@ -40,12 +40,12 @@
 - Zeigt den Output des Agenten: Antworttext, Gedanken (grau/kursiv), Werkzeugaufrufe, Plan,
   Systemhinweise – je nach Workflow-Einstellung „Anzeige“.
 - Eingabefeld unten, **Strg+Enter** (macOS ⌘+Enter) sendet, „Senden ➤“.
-- **Rückfragen** des Agenten (Auswahlfragen) erscheinen als violettes Formular: `↑`/`↓` wählen,
+- **Rückfragen** des Agenten (Auswahlfragen) erscheinen als hellblaues Formular: `↑`/`↓` wählen,
   `Leertaste` ankreuzen, `Enter` antwortet; „Überspringen“ oder „Abbrechen“ möglich; bei Auswahlfragen
   gibt es ein Feld „Eigene Antwort“.
 - **Freigaben** (nur wenn die Freigabe-Regel nachfragt) erscheinen gelb mit den Optionen des Agenten.
 - Modus- und Modellwahl, falls der Agent sie anbietet. **↻ Neu verbinden** bei Verbindungsverlust,
-  **Anmelden …** bei fehlender Anmeldung. Im Entwicklermodus **{ } Rohdaten** (ACP-Nachrichten).
+  **Anmelden …** bei fehlender Anmeldung. Im Entwicklermodus **{ } Rohdaten** (ACP-Nachrichten, lila).
 - Alle Agent-Fenster eines Laufs und der abschließende Auftrag teilen sich **eine Sitzung** – der
   Agent kennt das bisherige Gespräch. Meldet der Agent dabei eine Korrektur als Lesson, erscheint
   „💡 Lesson-Entwurf erfasst …“.
@@ -82,6 +82,16 @@ Seite „Übergabe an Copilot Chat“ in drei Schritten:
   und **PDF exportieren …** schlagen diesen Namen vor.
 - Ergebnis: Antwort als formatierter Text **oder** (Rückgabe „Nur Dateien“) die Dateien des Agenten
   als Coverflow zum Öffnen und Speichern (**Öffnen**, **Speichern unter …**, **Alle speichern …**).
+  Solange der Agent arbeitet, zeigt „Nur Dateien“ das drehende ATLAS-AI-Logo und „Der Agent arbeitet
+  an deinen Dateien …“.
+- **>_ CLI** (nur im Entwicklermodus, lila, unter „Der Agent arbeitet an deinen Dateien …“): öffnet die
+  **rohe Ausgabe** der arbeitenden Agenten, **je Agent ein eigenes Fenster** (z. B. „CLI – Hilfs-Agent ·
+  handbuch.pdf“ für das Zerlegen einer großen PDF und „CLI – Agent · Claude Code“ für den Auftrag).
+  Der Verlauf ab Laufbeginn wird nachgeliefert; Agenten, die erst danach starten, öffnen ihr Fenster
+  selbst. Bei ACP stehen dort die JSON-RPC-Nachrichten (`→` an den Agenten, `←` vom Agenten,
+  `!` Fehlerausgabe), bei der Copilot CLI der Textstrom des Prozesses. Oben rechts **Zeilenumbruch**
+  und **Kopieren**; „● arbeitet“ bzw. „beendet“ zeigt den Zustand. Die Fenster bleiben nach dem Lauf
+  offen, schließen sich beim nächsten Lauf und wenn der Entwicklermodus ausgeschaltet wird.
   Im Text-Modus stehen erstellte Dateien unter der Antwort.
 - Aktionen: **📂 Arbeitsordner**, **✎ Angaben anpassen** (gleicher Workflow, Antworten vorausgefüllt),
   **Markdown speichern …**, **PDF exportieren …**, **Neuer Durchlauf**.

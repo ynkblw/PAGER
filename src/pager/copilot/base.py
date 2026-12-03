@@ -47,10 +47,21 @@ class RunHandle(ABC):
     activity_handler = None
     #: Wird mit kurzen Meldungen für das Entwicklerprotokoll aufgerufen (z. B. „Verbunden: …“).
     log_handler = None
+    #: Wird mit der rohen Ausgabe des Agenten aufgerufen: ``raw_handler(richtung, text)``. Richtung
+    #: ``out`` (an den Agenten), ``in`` (ACP-Nachricht vom Agenten), ``stdout`` (Textstrom einer CLI),
+    #: ``stderr``. Für die CLI-Fenster im Entwicklermodus.
+    raw_handler = None
 
     def log(self, text: str) -> None:
         if self.log_handler:
             self.log_handler(text)
+
+    def raw(self, direction: str, text: str) -> None:
+        if self.raw_handler:
+            try:
+                self.raw_handler(direction, text)
+            except Exception:  # noqa: BLE001 – die Anzeige darf den Lauf nie stören
+                pass
 
     @property
     def written_paths(self) -> list[str]:

@@ -206,6 +206,8 @@ class AgentSetupPanel(QWidget):
         self._row("MCP-Server", mcp_box)
         root.addLayout(form2)
         self._checks_running = False
+        devmode.mark(self.policy, self.timeout, self.form.labelForField(self.policy_row),
+                     self.form.labelForField(self.timeout_row))
         # Freigaben-Auswahl nur im Entwicklermodus (Standard: alles erlauben)
         # ebenso die maximale Laufzeit (Zeitlimit) eines Workflows
         devmode.bind(self, lambda on: (form2.setRowVisible(self.policy_row, on),

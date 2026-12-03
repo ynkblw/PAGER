@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QElapsedTimer, QRect, QRectF, Qt
+from PySide6.QtCore import QElapsedTimer, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMovie, QPainter
 from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
+from pager.ui import devmode
 from pager.ui.theme import RESOURCES
-from pager.ui.widgets.common import label
+from pager.ui.widgets.common import button, label
 
 BRAND_RED = "#D70A12"  # Rot aus dem ATLAS-AI-Schriftzug
 
@@ -67,7 +68,12 @@ class _LogoAnimation(QWidget):
 
 
 class WorkingView(QWidget):
-    """Platzhalter für die Ergebnis-Dateien, solange der Agent arbeitet."""
+    """Platzhalter für die Ergebnis-Dateien, solange der Agent arbeitet.
+
+    Im Entwicklermodus öffnet „CLI“ die rohe Ausgabe der arbeitenden Agenten (je Agent ein Fenster).
+    """
+
+    cli_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -81,7 +87,15 @@ class WorkingView(QWidget):
         self.headline = label("Der Agent arbeitet an deinen Dateien …", "H2")
         self.headline.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.headline)
+        lay.addSpacing(10)
+        self.cli_btn = button(">_ CLI", tooltip="Entwicklermodus: rohe Ausgabe der arbeitenden Agenten "
+                                                  "(je Agent ein eigenes Fenster)")
+        self.cli_btn.setObjectName("CliButton")
+        devmode.mark(self.cli_btn)
+        self.cli_btn.clicked.connect(self.cli_requested)
+        lay.addWidget(self.cli_btn, 0, Qt.AlignHCenter)
         lay.addStretch(1)
+        devmode.bind(self, self.cli_btn.setVisible)
 
     def start(self):
         self.anim.start()

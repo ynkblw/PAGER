@@ -20,7 +20,7 @@ from pager.core.workflow import Workflow
 from pager.copilot import CopilotCliBackend
 from pager.ui import devmode
 from pager.ui.motion import ToggleSwitch
-from pager.ui.theme import RESOURCES
+from pager.ui.theme import RESOURCES, C
 from pager.ui.widgets.agent_setup import AgentSetupPanel
 from pager.ui.widgets.common import (
     Banner, Card, FlexLabel, HelpButton, adapt_forms, button, hint, label, with_help,
@@ -222,6 +222,7 @@ class SettingsPage(QWidget):
         self.timeout.setSuffix(" min")
         self.timeout.setMaximumWidth(140)
         self._add_row(cli_form, "Zeitlimit", self.timeout)
+        devmode.mark(self.timeout, cli_form.labelForField(self.timeout))
         # Maximale Laufzeit nur im Entwicklermodus
         devmode.bind(self, lambda on: cli_form.setRowVisible(self.timeout, on))
         row = QHBoxLayout()
@@ -305,14 +306,17 @@ class SettingsPage(QWidget):
 
         # ---- Entwicklermodus ---------------------------------------------------
         dev = Card()
+        dev.setObjectName("DevCard")  # lila Rahmen: Erkennungsfarbe des Entwicklermodus
         row = QHBoxLayout()
         row.setSpacing(16)
         texts = QVBoxLayout()
         texts.setSpacing(3)
-        texts.addWidget(with_help(label("Entwicklermodus", "H2"), DEV_HELP, "Entwicklermodus"))
+        dev_title = label("Entwicklermodus", "H2")
+        devmode.mark(dev_title)
+        texts.addWidget(with_help(dev_title, DEV_HELP, "Entwicklermodus"))
         texts.addWidget(label("Technische Details einblenden.", "Muted", wrap=True))
         row.addLayout(texts, 1)
-        self.dev_switch = ToggleSwitch()
+        self.dev_switch = ToggleSwitch(accent=C["dev"])
         self.dev_switch.setToolTip("Wird sofort übernommen")
         self.dev_switch.toggled.connect(self._toggle_devmode)
         row.addWidget(self.dev_switch, 0, Qt.AlignVCenter)

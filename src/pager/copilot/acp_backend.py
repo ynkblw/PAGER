@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Iterator
 
 from pager.agent.events import (
-    AgentEvent, AutoDecision, Closed, Connected, Failed, PermissionRequest, Plan, QuestionRequest, Status,
+    AgentEvent, AutoDecision, Closed, Connected, Failed, PermissionRequest, Plan, QuestionRequest, Raw, Status,
     TextChunk, ToolCall, TurnEnded, TurnFailed,
 )
 from pager.agent.profiles import AgentSetupError, build_launch, create_session, run_checks
@@ -141,17 +141,22 @@ class AgentRunHandle(RunHandle):
                 raise BackendError(event.message)
 
     def _next(self, deadline: float) -> AgentEvent:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            self.session.cancel()
-            raise BackendError(f"Zeitüberschreitung nach {round(self.timeout_s / 60)} Minuten.")
-        try:
-            event = self._queue.get(timeout=min(remaining, 1.0))
-        except queue.Empty:
-            return self._next(deadline)
-        if event is _STOP:
-            raise RunCancelled()
-        return event
+        """Nächstes Ereignis der Sitzung. Rohdaten gehen direkt an ``raw_handler`` (CLI-Fenster)."""
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.session.cancel()
+                raise BackendError(f"Zeitüberschreitung nach {round(self.timeout_s / 60)} Minuten.")
+            try:
+                event = self._queue.get(timeout=min(remaining, 1.0))
+            except queue.Empty:
+                continue
+            if event is _STOP:
+                raise RunCancelled()
+            if isinstance(event, Raw):
+                self.raw(event.direction, event.text)
+                continue
+            return event
 
     def cancel(self) -> None:
         self._cancelled = True

@@ -410,6 +410,7 @@ class WizardPage(QWidget):
         preview.setMinimumHeight(260)
         preview.setStyleSheet("font-family: Consolas, Menlo, monospace; font-size: 9pt;")
         preview.hide()
+        devmode.mark(toggle, preview)
 
         def flip():
             if preview.isHidden():

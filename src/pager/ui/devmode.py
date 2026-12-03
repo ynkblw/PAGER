@@ -1,7 +1,10 @@
-"""Entwicklermodus: blendet Protokolle, Prompt-Vorschau, ACP-Rohdaten und die Freigaben-Auswahl ein.
+"""Entwicklermodus: blendet Protokolle, Prompt-Vorschau, ACP-Rohdaten, CLI-Fenster und die Freigaben-Auswahl ein.
 
 Ein einziger Schalter für die ganze Oberfläche. Widgets melden sich mit :func:`bind` an und werden
 sofort sowie bei jeder Änderung (Einstellungen → Entwicklermodus) aktualisiert.
+
+Erkennungsfarbe ist **Lila**: Entwickleroptionen werden mit :func:`mark` gekennzeichnet (Eigenschaft
+``dev``); das Stylesheet (``ui/theme.py``, Abschnitt „Entwicklermodus“) färbt Rahmen und Schrift lila.
 """
 
 from __future__ import annotations
@@ -9,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtWidgets import QWidget
 
 
 class _DevMode(QObject):
@@ -57,3 +61,20 @@ def bind(receiver: QObject, callback: Callable[[bool], None]) -> None:
     binding = _Binding(receiver, callback)
     _get().changed.connect(binding.notify)
     callback(enabled())
+
+
+def repolish(widget: QWidget) -> None:
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
+def mark(*widgets: QWidget | None) -> None:
+    """Kennzeichnet Entwickleroptionen lila (Stylesheet-Eigenschaft ``dev="true"``)."""
+    for widget in widgets:
+        if widget is not None:
+            widget.setProperty("dev", True)
+            repolish(widget)
+
+
+def is_marked(widget: QWidget) -> bool:
+    return bool(widget.property("dev"))

@@ -27,6 +27,9 @@
 - Rückfragen: Claude `AskUserQuestion`, Copilot `ask_user` → Formular in PAGER.
 - Alle Agent-Fenster eines Laufs und der abschließende Auftrag nutzen eine Sitzung.
 - Demo-Modus: simulierter Agent ohne KI (`/werkzeug` = Freigabe, `/frage` = Rückfrage).
+- Rohdaten (Entwicklermodus): `RunHandle.raw_handler(richtung, text)` liefert alles, was über die
+  Leitung geht (`out`, `in`, `stdout`, `stderr`). Der Lauf meldet sie je Agent (`main` bzw.
+  `pdf:<datei>`) an `ui/widgets/cli_output.py`, das je Agent ein CLI-Fenster führt.
 
 ## Große PDFs, Modell je Workflow
 
@@ -85,6 +88,9 @@ zum Lesen), `.claude/`, `.github/` (Skills, Hinweise).
 | `lessons/` | Lessons Learned: Datenbank (`store.py`), MCP-Server (`mcp_server.py`), Einbindung (`provision.py`) |
 | `resources/` | Logo, App-Icon, mitgelieferte Workflows (`workflows/`) und Skills (`skills/`) |
 | `ui/` | Oberfläche: `pages/` (Start, Chat, Assistent, Übergabe, Lauf, Verlauf, Lessons, Einstellungen, Editor), `widgets/` (u. a. Einführung `intro.py`, Einrichtungsassistent `setup_assistant.py`), Theme, Animationen |
+
+Entwickleroptionen kennzeichnen: `devmode.mark(widget)` (Eigenschaft `dev`) – das Stylesheet färbt sie
+lila (`C["dev"]` in `ui/theme.py`). Lila ist dem Entwicklermodus vorbehalten.
 
 Erweitern: neuer Fragetyp → `QuestionType` (`core/workflow.py`), Widget in `ui/widgets/fields.py`,
 Eintrag in `QUESTION_TYPES` (`core/authoring.py`). Neues Backend → `copilot.base.Backend`. Weiterer

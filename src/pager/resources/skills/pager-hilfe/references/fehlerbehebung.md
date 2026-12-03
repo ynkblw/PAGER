@@ -10,7 +10,7 @@
 | „Zeitüberschreitung beim Verbindungsaufbau“ | Erster Start über npx dauert länger – erneut testen; Adapter einmalig global installieren |
 | „Der Agent ist nicht bereit.“ | Verbindung noch im Aufbau oder abgebrochen – kurz warten bzw. **↻ Neu verbinden** |
 | Chat zeigt „Der Chat braucht einen KI-Agenten“ | Einstellungen → Verbindung zur KI → Übergabe „KI-Agent über ACP“ (oder Demo) → Speichern |
-| Agent scheint nichts zu tun | Offene Freigaben/Rückfragen oben bzw. über dem Eingabefeld beantworten; im Entwicklermodus zeigt das Protokoll, woran er arbeitet |
+| Agent scheint nichts zu tun | Offene Freigaben/Rückfragen oben bzw. über dem Eingabefeld beantworten; im Entwicklermodus zeigt das Protokoll, woran er arbeitet, und **>_ CLI** die rohe Ausgabe jedes Agenten |
 | Keine Ergebnis-Dateien | Freigabe-Regel prüfen (Entwicklermodus): „Alle Werkzeuge ablehnen“ verhindert das Schreiben; Rückgabe „Nur Dateien“ im Workflow? |
 | Lauf steht im Verlauf als „⏳ Unterbrochen“ | PAGER wurde während eines Laufs beendet; Lauf neu starten (✎ Angaben anpassen) |
 | „📋 Wartet auf Antwort“ im Verlauf | Übergabe an Copilot Chat nicht abgeschlossen – Doppelklick, Antwort einfügen |

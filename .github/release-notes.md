@@ -1,3 +1,9 @@
+## Neu in 0.6.1
+
+- **CLI-Fenster (Entwicklermodus):** Bei Workflows mit Rückgabe „Nur Dateien“ erscheint unter *„Der Agent arbeitet an deinen Dateien …“* der Knopf **>_ CLI**. Er öffnet die rohe Ausgabe der arbeitenden Agenten – **je Agent ein eigenes Fenster** (z. B. Hilfs-Agent für eine große PDF und Agent für den Auftrag). Der Verlauf ab Laufbeginn wird nachgeliefert, später startende Agenten öffnen ihr Fenster selbst. Mit Zeilenumbruch und Kopieren.
+- **Lila = Entwicklermodus:** Der Schalter in den Einstellungen, die Karte „Entwicklermodus“, das Abzeichen in der Seitenleiste und alle Entwickleroptionen im ganzen Programm (Freigaben, Zeitlimit, Prompt-Vorschau, Rohdaten, Protokoll, CLI) sind jetzt lila gekennzeichnet.
+- **Rückfragen** des Agenten erscheinen jetzt hellblau statt violett, damit Lila eindeutig für den Entwicklermodus steht.
+
 ## Neu in 0.6.0
 
 - **Einführung:** *Einstellungen → PAGER einrichten → Einführung starten* erklärt PAGER im Apple-Stil, richtet die Verbindung ein (bestehende behalten, KI-Agent verbinden oder Demo-Modus) und begleitet dich mit Hinweisen oben auf jeder Seite durch deinen ersten Workflow.

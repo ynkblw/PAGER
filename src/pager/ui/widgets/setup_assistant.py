@@ -179,12 +179,15 @@ class SetupAssistant(QDialog):
 
     def _build_agent(self) -> QWidget:
         page, lay = _page("Wähle deinen KI-Agenten", "")
+        badge = label("ENTWICKLERMODUS", "DevBadge")  # diese Seite gibt es nur im Entwicklermodus
+        lay.insertWidget(0, badge, 0, Qt.AlignHCenter)
         row = QHBoxLayout()
         row.setSpacing(16)
         self.cards: dict[str, ChoiceCard] = {}
         for key in CHOICES:
             card = ChoiceCard(key)
             card.clicked.connect(self._choose)
+            devmode.mark(card)
             row.addWidget(card)
             self.cards[key] = card
         lay.addLayout(row)

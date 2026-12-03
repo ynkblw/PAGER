@@ -126,11 +126,16 @@ class _CliRun(RunHandle):
             except OSError as exc:
                 raise BackendError(f"Copilot CLI konnte nicht gestartet werden: {exc}") from exc
         proc = self._proc
+        self.raw("out", "$ " + subprocess.list2cmdline(self.cmd))
 
         stderr_chunks: list[bytes] = []
-        err_thread = threading.Thread(
-            target=lambda: stderr_chunks.extend(iter(lambda: proc.stderr.read(4096), b"")), daemon=True
-        )
+
+        def read_stderr() -> None:
+            for chunk in iter(lambda: proc.stderr.read1(4096), b""):
+                stderr_chunks.append(chunk)
+                self.raw("stderr", chunk.decode("utf-8", errors="replace").rstrip("\n"))
+
+        err_thread = threading.Thread(target=read_stderr, daemon=True)
         err_thread.start()
         timer = threading.Timer(self.timeout_s, self._timeout)
         timer.start()
@@ -139,10 +144,13 @@ class _CliRun(RunHandle):
         try:
             while chunk := proc.stdout.read1(4096):
                 if text := decoder.decode(chunk):
+                    self.raw("stdout", text)
                     yield text
             if tail := decoder.decode(b"", final=True):
+                self.raw("stdout", tail)
                 yield tail
             code = proc.wait()
+            self.raw("out", f"[Prozess beendet mit Code {code}]")
         finally:
             timer.cancel()
             err_thread.join(timeout=2)

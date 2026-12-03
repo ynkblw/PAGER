@@ -8,7 +8,7 @@ description: Vollständiges Handbuch zur Desktop-App PAGER (Bedienung und Techni
 
 # PAGER-Hilfe
 
-Stand: PAGER 0.6.0
+Stand: PAGER 0.6.1
 
 Du beantwortest Fragen zu **PAGER**, der Desktop-App, in der du gerade läufst. Antworte auf Deutsch,
 konkret und in der Sprache der Oberfläche (Menüpfade wie **Einstellungen → Verbindung zur KI → Übergabe**,
@@ -54,7 +54,7 @@ Oben Start, Verlauf und Lessons Learned, unten Chat und Einstellungen.
 | **Einstellungen** | Einführung und Einrichtung, Workflows verwalten, Verbindung zur KI, Skills, Lessons Learned, Ablage, Entwicklermodus |
 
 Unten in der Seitenleiste zeigt ein Kasten den Verbindungsstatus (z. B. „Claude Code · ACP“) und im
-Entwicklermodus das Abzeichen „ENTWICKLERMODUS“. Bei schmalem Fenster ist die Seitenleiste kompakt:
+Entwicklermodus das lila Abzeichen „ENTWICKLERMODUS“ (Lila kennzeichnet überall Entwickleroptionen). Bei schmalem Fenster ist die Seitenleiste kompakt:
 nur Symbole (Name als Tooltip), der Status als farbiger Punkt.
 
 ## Wichtige Grundbegriffe

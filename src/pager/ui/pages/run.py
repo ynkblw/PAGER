@@ -29,6 +29,7 @@ from pager.ui.theme import shadow
 from pager.agent.events import QuestionRequest
 from pager.ui.widgets.agent_console import PermissionPanel, QuestionPanel
 from pager.ui.widgets.activity import ActivityLog
+from pager.ui.widgets.cli_output import MAIN_AGENT, CliOutputs
 from pager.ui.widgets.intro import CoachBanner
 from pager.ui.widgets.common import Banner, Card, ElideLabel, button, label
 from pager.ui.widgets.result_files import ResultFilesPanel
@@ -40,6 +41,8 @@ class RunWorker(QObject):
     permission = Signal(object)  # PermissionRequest
     activity = Signal(object)  # ToolCall – Arbeitsschritt des Agenten
     log = Signal(str)  # Meldung für das Entwicklerprotokoll
+    raw = Signal(str, str, str, str)  # Agent-Schlüssel, Titel, Richtung, Text – für die CLI-Fenster
+    raw_closed = Signal(str)  # Agent-Schlüssel: dieser Agent ist fertig
     chunk = Signal(str)
     warning = Signal(str)
     done = Signal()
@@ -105,6 +108,8 @@ class RunWorker(QObject):
             self.handle.permission_handler = self.permission.emit
             self.handle.activity_handler = self.activity.emit
             self.handle.log_handler = self.log.emit
+            title = self.main_title(self.settings)
+            self.handle.raw_handler = lambda direction, text: self.raw.emit(MAIN_AGENT, title, direction, text)
             if self._cancel_requested:
                 raise RunCancelled()
             who = self.settings.backend_label if self.settings.backend == "acp" else "Copilot"
@@ -115,13 +120,22 @@ class RunWorker(QObject):
             if self.handle.written_paths:
                 self.log.emit(f"Geschriebene Dateien: {len(self.handle.written_paths)}")
             self.ws.import_files(self.handle.written_paths)
+            self.raw_closed.emit(MAIN_AGENT)
             self.done.emit()
         except RunCancelled:
+            self.raw_closed.emit(MAIN_AGENT)
             self.cancelled.emit()
         except BackendError as exc:
+            self.raw_closed.emit(MAIN_AGENT)
             self.failed.emit(str(exc))
         except Exception as exc:  # noqa: BLE001 – unerwartete Fehler sichtbar machen
+            self.raw_closed.emit(MAIN_AGENT)
             self.failed.emit(f"Unerwarteter Fehler: {type(exc).__name__}: {exc}")
+
+    @staticmethod
+    def main_title(settings: Settings) -> str:
+        """Titel des CLI-Fensters für den Agenten, der den abschließenden Auftrag bearbeitet."""
+        return f"Agent · {settings.backend_label}"
 
     def _split_large_pdfs(self) -> dict:
         """Große PDFs (> 100 Seiten) vorab in Markdown-Teile zerlegen – je PDF ein Hilfs-Agent mit eigener
@@ -162,6 +176,8 @@ class RunWorker(QObject):
         handle.permission_handler = self.permission.emit
         handle.activity_handler = self.activity.emit
         handle.log_handler = lambda text: self.log.emit(f"Hilfs-Agent: {text}")
+        key, title = f"pdf:{job.name}", f"Hilfs-Agent · {job.name}"
+        handle.raw_handler = lambda direction, text: self.raw.emit(key, title, direction, text)
         self.handle = handle
         try:
             for _ in handle.stream():
@@ -170,6 +186,7 @@ class RunWorker(QObject):
             self.log.emit(f"Hilfs-Agent: {exc}")
         finally:
             self.handle = None
+            self.raw_closed.emit(key)
         if self._cancel_requested:
             raise RunCancelled()
 
@@ -261,6 +278,9 @@ class RunPage(QWidget):
         shadow(self.working_card, blur=20, y=2, alpha=12)
         self.working = WorkingView()
         self.working_card.body.addWidget(self.working)
+        # Entwicklermodus: rohe Ausgabe jedes arbeitenden Agenten in einem eigenen Fenster („CLI“)
+        self.cli = CliOutputs(self)
+        self.working.cli_requested.connect(self.cli.open_all)
         root.addWidget(self.working_card, 1)
         self.working_card.hide()
 
@@ -306,6 +326,7 @@ class RunPage(QWidget):
         self.activity.start_run()
         self.ws = agent_ctx.ws if agent_ctx else RunWorkspace.create(self.settings.runs_path, wf)
         self.activity.note(f"Lauf gestartet · Arbeitsordner {self.ws.root}", "▶")
+        self.cli.reset(RunWorker.main_title(self.settings.with_model(wf.model)))
         self._set_files_mode(wf.result_mode == "files")
         self._render()
         session = agent_ctx.session if agent_ctx and self.settings.backend == "acp" else None
@@ -323,6 +344,8 @@ class RunPage(QWidget):
         self.thread.started.connect(self.worker.run)
         self.worker.status.connect(self._on_status)
         self.worker.log.connect(self.activity.note)
+        self.worker.raw.connect(self.cli.feed)
+        self.worker.raw_closed.connect(self.cli.close_agent)
         self.worker.permission.connect(self._on_interaction)
         self.worker.activity.connect(self.activity.add)
         self.worker.chunk.connect(self._on_chunk)
@@ -474,6 +497,7 @@ class RunPage(QWidget):
         self.clock.stop()
         self.files_timer.stop()
         self.activity.finish()
+        self.cli.finish()
         self._tick()
         self.permission.cancel_all()
         self.question.cancel_all()

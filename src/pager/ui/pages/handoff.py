@@ -109,6 +109,7 @@ class HandoffPage(QWidget):
         self.preview.setMinimumHeight(240)
         self.preview.setStyleSheet("font-family: Consolas, Menlo, monospace; font-size: 9pt;")
         self.preview.hide()
+        devmode.mark(self.toggle, self.preview)
         c.addWidget(self.preview)
         self.warn = Banner("warning")
         c.addWidget(self.warn)

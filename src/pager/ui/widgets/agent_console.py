@@ -399,6 +399,7 @@ class AgentConsole(QWidget):
         self.model_label, self.model_box = pair("Modell", self.model)
         self.raw_btn = button("{ }  Rohdaten", "ghost", "Entwicklermodus: ACP-Protokoll (JSON-RPC) ein-/ausblenden")
         self.raw_btn.setCheckable(True)
+        devmode.mark(self.raw_btn)
         self.raw_btn.toggled.connect(self._toggle_raw)
         tools.addWidget(self.raw_btn)
         root.addWidget(self.tools_row)
